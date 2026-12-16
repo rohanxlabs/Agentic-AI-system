@@ -80,9 +80,7 @@ def _status_error(status_code: int, retry_after: str | None = None) -> APIStatus
 
 
 def _connection_error() -> APIConnectionError:
-    request = httpx.Request(
-        "POST", "https://api.groq.com/openai/v1/chat/completions"
-    )
+    request = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
     return APIConnectionError(request=request)
 
 
@@ -379,6 +377,98 @@ async def test_cassette_replay_miss_does_not_fall_through_to_inner_client(tmp_pa
         await replay.complete([{"role": "user", "content": "unknown"}])
 
     assert inner.requests == []
+
+
+@pytest.mark.asyncio
+async def test_replay_uses_manifest_settings_when_environment_changes(
+    tmp_path, monkeypatch
+):
+    model = "manifest-model"
+    temperature = 0.17
+    response = LLMResponse(text="recorded", model=model)
+    recorder = CassetteLLM(
+        ScriptedLLM([response], model=model, temperature=temperature),
+        cassette_dir=tmp_path,
+        mode="record",
+        model=model,
+        temperature=temperature,
+    )
+    messages = [{"role": "user", "content": "same request"}]
+    await recorder.complete(messages)
+    monkeypatch.setenv("MODEL_NAME", "different-environment-model")
+    monkeypatch.setenv("TEMPERATURE", "0.91")
+
+    replay = CassetteLLM(cassette_dir=tmp_path, mode="replay")
+    result = await replay.complete(messages)
+
+    assert replay.model == model
+    assert replay.temperature == temperature
+    assert result.text == "recorded"
+
+    explicit = CassetteLLM(
+        cassette_dir=tmp_path,
+        mode="replay",
+        model="explicit-model",
+        temperature=0.8,
+    )
+    assert explicit.model == "explicit-model"
+    assert explicit.temperature == 0.8
+
+
+@pytest.mark.asyncio
+async def test_record_rejects_mismatched_manifest_settings(tmp_path):
+    first = CassetteLLM(
+        ScriptedLLM([LLMResponse(text="one", model="model-one")]),
+        cassette_dir=tmp_path,
+        mode="record",
+        model="model-one",
+        temperature=0.2,
+    )
+    await first.complete([])
+
+    with pytest.raises(LLMError, match="manifest.*model or temperature"):
+        CassetteLLM(
+            ScriptedLLM([]),
+            cassette_dir=tmp_path,
+            mode="record",
+            model="model-two",
+            temperature=0.2,
+        )
+
+
+def test_replay_without_manifest_uses_defaults(tmp_path, monkeypatch):
+    monkeypatch.setattr("llm.cassette.load_dotenv", lambda: None)
+    monkeypatch.delenv("MODEL_NAME", raising=False)
+    monkeypatch.delenv("TEMPERATURE", raising=False)
+
+    replay = CassetteLLM(cassette_dir=tmp_path, mode="replay")
+
+    assert replay.model == DEFAULT_MODEL
+    assert replay.temperature == 0.3
+
+
+@pytest.mark.asyncio
+async def test_cassette_manifest_is_deterministic_sorted_json(tmp_path):
+    async def record_in(directory):
+        wrapper = CassetteLLM(
+            ScriptedLLM(
+                [LLMResponse(text="same", model="manifest-model")],
+                model="manifest-model",
+                temperature=0.25,
+            ),
+            cassette_dir=directory,
+            mode="record",
+            model="manifest-model",
+            temperature=0.25,
+        )
+        await wrapper.complete([])
+        return (directory / "manifest.json").read_bytes()
+
+    first = await record_in(tmp_path / "first")
+    second = await record_in(tmp_path / "second")
+
+    assert first == second
+    assert first == b'{"model":"manifest-model","temperature":0.25}'
 
 
 def test_provider_client_disables_sdk_automatic_retries(monkeypatch):

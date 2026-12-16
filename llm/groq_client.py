@@ -31,7 +31,12 @@ from llm.base import (
 
 
 class GroqLLMClient:
-    """Async Groq client with bounded calls and explicit retry behavior."""
+    """Async Groq client with bounded calls and explicit retry behavior.
+
+    ``timeout_s`` is one total logical-call budget covering every attempt and
+    retry sleep. Each attempt receives the remaining budget divided by the
+    remaining attempts, so with three attempts the first receives one third.
+    """
 
     def __init__(
         self,
@@ -199,9 +204,7 @@ class GroqLLMClient:
                             "Groq request timed out after retries"
                         ) from exc
                     if isinstance(exc, APIConnectionError):
-                        raise LLMError(
-                            "Groq connection failed after retries"
-                        ) from exc
+                        raise LLMError("Groq connection failed after retries") from exc
                     raise LLMError(
                         "Groq upstream request failed after retries"
                     ) from exc

@@ -10,3 +10,7 @@
 
 - **Model:** Use `llama-3.1-8b-instant` for all roles, as selected by the owner. Keep the model configurable. Small-model tool-calling flakiness is deliberate; the reliability work should measure how the system handles it.
 - **Tool call ID:** Add `id: str` to `ToolCallRequest`. The owner approved this §5.6 contract clarification because the provider ID must be returned with a tool result in the following LLM request.
+
+## M2.1 — Timeout budget
+
+- A timeout is one total logical-call budget including retries and retry sleeps. At each attempt, the remaining time is divided by the attempts left; the first attempt of three therefore gets one third of the initial budget. A hanging-first-attempt regression test verifies the retry succeeds within that allocation.

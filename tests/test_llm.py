@@ -273,6 +273,24 @@ async def test_hung_provider_call_is_bounded_by_async_timeout():
 
 
 @pytest.mark.asyncio
+async def test_timeout_budget_is_divided_across_attempts_after_hang():
+    provider, completions = _provider(["hang", _provider_response(text="recovered")])
+    client = GroqLLMClient(
+        client=provider,
+        retry_attempts=3,
+        retry_base_s=0,
+        retry_cap_s=0,
+        uniform=lambda _low, _high: 0,
+    )
+
+    response = await client.complete([], timeout_s=0.6)
+
+    assert response.text == "recovered"
+    assert len(completions.calls) == 2
+    assert completions.calls[0]["timeout"] == pytest.approx(0.2, abs=0.03)
+
+
+@pytest.mark.asyncio
 async def test_exhausted_rate_limit_preserves_retry_after():
     provider, _ = _provider([_status_error(429, "0.5")])
     client = GroqLLMClient(client=provider, retry_attempts=1)

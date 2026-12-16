@@ -14,3 +14,9 @@
 ## M2.1 — Timeout budget
 
 - A timeout is one total logical-call budget including retries and retry sleeps. At each attempt, the remaining time is divided by the attempts left; the first attempt of three therefore gets one third of the initial budget. A hanging-first-attempt regression test verifies the retry succeeds within that allocation.
+
+## M4 — Tool dependencies
+
+- **DuckDuckGo client:** Replace the old `duckduckgo-search` distribution with `ddgs`; [PyPI marks the old project as renamed](https://pypi.org/project/duckduckgo-search/). Use the new `ddgs.DDGS` import for the demo-only live-search tool.
+- **KB ranking:** Add `rank-bm25` for the SPEC-required deterministic BM25 retrieval over the local KB fixture. No embedding model or vector store is introduced.
+- **Tool retry hint:** Add the owner-approved optional `ToolResult.retry_after_s` field so a rate-limited tool can communicate its retry delay. It is valid only with `RATE_LIMITED` and a non-negative value; a hint beyond remaining wall time prevents retry.

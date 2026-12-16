@@ -1,164 +1,212 @@
-"""Tool registry — schema definitions, argument validation, and safe dispatch.
-
-Security model
---------------
-* Only tools on the TOOL_ALLOWLIST can be invoked — the LLM cannot call
-  arbitrary functions.
-* Each tool's arguments are validated against a per-tool spec before dispatch.
-* String arguments are capped at MAX_ARG_LENGTH characters to prevent
-  prompt-injection payloads from being forwarded to external services.
-* All tool results are capped at MAX_RESULT_LENGTH characters so that a
-  pathological external result cannot overflow the LLM context.
-* Exceptions are caught and returned as error strings — they never propagate
-  to the agent loop as unhandled exceptions.
-"""
+"""Typed tool registry with per-environment enablement and safe dispatch."""
 
 import logging
-from typing import Any, Dict, List
+import os
+import time
+from dataclasses import dataclass
+from typing import Any, Callable
 
 from tools.calculator import calculate
+from tools.kb_search import search_kb
+from tools.result import TOOL_RESULT_MAX_CHARS, ToolErrorType, ToolResult
+from tools.sql_query import query_database
 from tools.web_search import search
 
 logger = logging.getLogger(__name__)
-
-# Hard limits applied to all tool I/O
-MAX_ARG_LENGTH = 512  # characters — per string argument
-MAX_RESULT_LENGTH = 2000  # characters — per tool result
+MAX_ARG_LENGTH = 512
+MAX_RESULT_LENGTH = TOOL_RESULT_MAX_CHARS
 
 
-# ── Tool allowlist ────────────────────────────────────────────────────────────
-# Only names in this set can be dispatched.  Adding a new tool requires
-# an explicit entry here AND a schema entry in TOOL_SCHEMAS.
-TOOL_ALLOWLIST = {"web_search", "calculator"}
+@dataclass(frozen=True)
+class ToolSpec:
+    schema: dict[str, Any]
+    handler: Callable[[Any], ToolResult]
+    arg_name: str
+    max_args_chars: int
+    timeout_s: float
+    live: bool
+
+    @property
+    def name(self) -> str:
+        return str(self.schema["function"]["name"])
 
 
-# ── OpenAI / Groq compatible schemas ─────────────────────────────────────────
-TOOL_SCHEMAS: List[Dict[str, Any]] = [
-    {
+def _schema(
+    name: str, description: str, argument: str, detail: str, limit: int
+) -> dict[str, Any]:
+    return {
         "type": "function",
         "function": {
-            "name": "web_search",
-            "description": (
-                "Search the web for current, factual information. "
-                "Use for questions about recent events, current data, or "
-                "topics that require up-to-date knowledge."
-            ),
+            "name": name,
+            "description": description,
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "query": {
+                    argument: {
                         "type": "string",
-                        "description": "Concise search query (max 200 characters)",
-                        "maxLength": 200,
+                        "description": detail,
+                        "maxLength": limit,
                     }
                 },
-                "required": ["query"],
+                "required": [argument],
                 "additionalProperties": False,
             },
         },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "calculator",
-            "description": (
-                "Evaluate a basic arithmetic expression safely. "
-                "Supports: numbers, +, -, *, /, ** (power), parentheses, "
-                "and unary minus. Does NOT support function calls or variables."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "expression": {
-                        "type": "string",
-                        "description": "Arithmetic expression to evaluate (e.g. '(3 + 5) * 2')",
-                        "maxLength": 200,
-                    }
-                },
-                "required": ["expression"],
-                "additionalProperties": False,
-            },
-        },
-    },
-]
+    }
 
 
-# ── Per-tool argument validators ──────────────────────────────────────────────
-
-
-def _validate_web_search_args(arguments: Dict[str, Any]) -> str:
-    """Return the validated query string or raise ValueError."""
-    query = arguments.get("query", "")
-    if not isinstance(query, str):
-        raise ValueError("'query' must be a string")
-    query = query.strip()
-    if not query:
-        raise ValueError("'query' cannot be empty")
-    return query[:MAX_ARG_LENGTH]  # hard cap
-
-
-def _validate_calculator_args(arguments: Dict[str, Any]) -> str:
-    """Return the validated expression string or raise ValueError."""
-    expression = arguments.get("expression", "")
-    if not isinstance(expression, str):
-        raise ValueError("'expression' must be a string")
-    expression = expression.strip()
-    if not expression:
-        raise ValueError("'expression' cannot be empty")
-    return expression[:MAX_ARG_LENGTH]  # hard cap
-
-
-# ── Dispatch table ────────────────────────────────────────────────────────────
-
-_DISPATCH = {
-    "web_search": (
-        _validate_web_search_args,
-        lambda q: search(q),
+_SPECS = (
+    ToolSpec(
+        _schema(
+            "calculator",
+            "Evaluate bounded arithmetic safely.",
+            "expression",
+            "Arithmetic expression",
+            200,
+        ),
+        lambda value: calculate(value),
+        "expression",
+        200,
+        2.0,
+        False,
     ),
-    "calculator": (
-        _validate_calculator_args,
-        lambda e: calculate(e),
+    ToolSpec(
+        _schema(
+            "sql_query",
+            "Query the read-only fixture SQLite database. Tables: employees, products, orders, order_items.",
+            "query",
+            "One read-only SELECT statement",
+            4000,
+        ),
+        lambda value: query_database(value),
+        "query",
+        4000,
+        2.0,
+        False,
     ),
-}
+    ToolSpec(
+        _schema(
+            "kb_search",
+            "Search local knowledge-base documents with BM25.",
+            "query",
+            "Terms to search in the local KB",
+            500,
+        ),
+        lambda value: search_kb(value),
+        "query",
+        500,
+        2.0,
+        False,
+    ),
+    ToolSpec(
+        _schema(
+            "web_search",
+            "Demo-only live web search for current information.",
+            "query",
+            "Concise search query",
+            200,
+        ),
+        lambda value: search(value),
+        "query",
+        200,
+        10.0,
+        True,
+    ),
+)
+
+TOOL_ALLOWLIST = {spec.name for spec in _SPECS}
 
 
-# ── Public entry point ────────────────────────────────────────────────────────
+def get_enabled_tool_names(*, app_env: str | None = None) -> set[str]:
+    """Return the tools available in this runtime environment."""
+    environment = (
+        app_env if app_env is not None else os.getenv("APP_ENV", "development")
+    )
+    web_search_enabled = os.getenv("WEB_SEARCH_ENABLED", "false").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    return {
+        spec.name
+        for spec in _SPECS
+        if not (
+            spec.live
+            and (environment in {"test", "eval", "ci"} or not web_search_enabled)
+        )
+    }
 
 
-def execute_tool(name: str, arguments: Dict[str, Any]) -> str:
-    """Execute a tool by name with validated arguments.
+def get_tool_schemas(*, app_env: str | None = None) -> list[dict[str, Any]]:
+    """Return only provider-compatible JSON schemas for enabled tools."""
+    enabled = get_enabled_tool_names(app_env=app_env)
+    return [spec.schema for spec in _SPECS if spec.name in enabled]
 
-    Args:
-        name:      Tool name — must be in TOOL_ALLOWLIST.
-        arguments: Argument dict from the LLM's tool call.
 
-    Returns:
-        Tool result string (capped at MAX_RESULT_LENGTH), or an
-        ``"Error: ..."`` string if anything goes wrong.  Never raises.
-    """
-    # Allowlist check
-    if name not in TOOL_ALLOWLIST:
-        logger.warning("Blocked unknown tool: %r", name)
-        return f"Error: Tool '{name}' is not available"
+def get_tool_specs(*, app_env: str | None = None) -> list[ToolSpec]:
+    enabled = get_enabled_tool_names(app_env=app_env)
+    return [spec for spec in _SPECS if spec.name in enabled]
 
-    if name not in _DISPATCH:
-        return f"Error: Tool '{name}' is registered but has no handler"
 
-    validator, handler = _DISPATCH[name]
+def get_tool_spec(name: str) -> ToolSpec | None:
+    """Look up an enabled tool's runtime metadata."""
+    return next((spec for spec in get_tool_specs() if spec.name == name), None)
 
-    # Validate arguments
+
+def execute_tool(name: str, arguments: dict[str, Any] | None) -> ToolResult:
+    """Validate, dispatch, and normalize one registered tool invocation."""
+    spec = next((candidate for candidate in _SPECS if candidate.name == name), None)
+    if spec is None or name not in get_enabled_tool_names():
+        return ToolResult(
+            ok=False,
+            error_type=ToolErrorType.NOT_ALLOWED,
+            error_message=f"Tool {name!r} is not enabled",
+        )
+    if not isinstance(arguments, dict):
+        return ToolResult(
+            ok=False,
+            error_type=ToolErrorType.INVALID_ARGS,
+            error_message="tool arguments must be a JSON object",
+        )
+    if set(arguments) != {spec.arg_name}:
+        return ToolResult(
+            ok=False,
+            error_type=ToolErrorType.INVALID_ARGS,
+            error_message=f"tool arguments must contain only {spec.arg_name!r}",
+        )
+    value = arguments.get(spec.arg_name)
+    if not isinstance(value, str):
+        return ToolResult(
+            ok=False,
+            error_type=ToolErrorType.INVALID_ARGS,
+            error_message=f"{spec.arg_name} must be a string",
+        )
+    if len(value) > spec.max_args_chars:
+        return ToolResult(
+            ok=False,
+            error_type=ToolErrorType.INVALID_ARGS,
+            error_message=f"{spec.arg_name} exceeds {spec.max_args_chars} characters",
+        )
+    started = time.monotonic()
     try:
-        validated_arg = validator(arguments)
-    except ValueError as exc:
-        logger.warning("Tool '%s' argument validation failed: %s", name, exc)
-        return f"Error: Invalid arguments for tool '{name}': {exc}"
-
-    # Execute with a hard result length cap
-    try:
-        result = handler(validated_arg)
-        if len(result) > MAX_RESULT_LENGTH:
-            result = result[:MAX_RESULT_LENGTH] + "\n[result truncated]"
+        result = spec.handler(value)
+        elapsed = (time.monotonic() - started) * 1000
+        if not isinstance(result, ToolResult):
+            return ToolResult(
+                ok=False,
+                error_type=ToolErrorType.INTERNAL,
+                error_message="tool handler violated the ToolResult contract",
+                latency_ms=elapsed,
+            )
+        if result.latency_ms == 0:
+            result.latency_ms = elapsed
         return result
-    except Exception as exc:
-        logger.error("Tool '%s' raised an unexpected exception: %s", name, exc)
-        return f"Error: Tool '{name}' failed unexpectedly: {exc}"
+    except Exception:
+        logger.exception("Tool handler failed: %s", name)
+        return ToolResult(
+            ok=False,
+            error_type=ToolErrorType.INTERNAL,
+            error_message="tool handler failed internally",
+            latency_ms=(time.monotonic() - started) * 1000,
+        )

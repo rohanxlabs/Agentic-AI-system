@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from agents.models import Plan
 from llm.base import LLMClient
-from tools.tool_registry import TOOL_SCHEMAS
+from tools.tool_registry import get_enabled_tool_names
 
 
 class PlanInvalidError(ValueError):
@@ -28,9 +28,7 @@ class Planner:
             raise ValueError("max_steps must be between 1 and 8")
         self.llm = llm
         self.tool_names = (
-            set(tool_names)
-            if tool_names is not None
-            else {schema["function"]["name"] for schema in TOOL_SCHEMAS}
+            set(tool_names) if tool_names is not None else get_enabled_tool_names()
         )
         self.max_steps = max_steps
 

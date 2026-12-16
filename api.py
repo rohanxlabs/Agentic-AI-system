@@ -29,7 +29,7 @@ from config.config import (
 from llm.base import LLMError
 from llm.groq_client import GroqLLMClient
 from session.session_manager import session_store
-from tools.tool_registry import TOOL_SCHEMAS
+from tools.tool_registry import get_tool_schemas
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 log_path = Path(LOG_FILE)
@@ -453,7 +453,7 @@ def get_tools(
             "is_enabled": True,
             "usage_count": 0,
         }
-        for schema in TOOL_SCHEMAS
+        for schema in get_tool_schemas()
     ]
 
 

@@ -197,6 +197,82 @@ async def test_plain_mode_completes_tool_task_without_planner_or_critic():
 
 
 @pytest.mark.asyncio
+async def test_loop_detector_warns_then_ends_repeated_tool_step():
+    def repeated(call_id: str) -> LLMResponse:
+        return LLMResponse(
+            text=None,
+            model=DEFAULT_MODEL,
+            tool_calls=[
+                ToolCallRequest(
+                    id=call_id,
+                    name="calculator",
+                    raw_arguments='{"expression":"2+2"}',
+                    parsed_arguments={"expression": "2+2"},
+                )
+            ],
+        )
+
+    llm = ScriptedLLM(
+        [
+            _plan(
+                {
+                    "id": "s1",
+                    "description": "Calculate",
+                    "allowed_tools": ["calculator"],
+                }
+            ),
+            repeated("call-1"),
+            repeated("call-2"),
+            repeated("call-3"),
+            repeated("call-4"),
+        ]
+    )
+    result = await AgentManager(llm).run("repeat calculator call")
+
+    assert result.status is RunStatus.FAILED
+    assert result.failure_type is FailureType.LOOP_DETECTED
+    assert result.usage.tool_calls == 4
+
+
+@pytest.mark.asyncio
+async def test_reliability_off_bypasses_retry_and_loop_breaker():
+    repeated = LLMResponse(
+        text=None,
+        model=DEFAULT_MODEL,
+        tool_calls=[
+            ToolCallRequest(
+                id="same-call",
+                name="calculator",
+                raw_arguments='{"expression":"2+2"}',
+                parsed_arguments={"expression": "2+2"},
+            )
+        ],
+    )
+    llm = ScriptedLLM(
+        [
+            _plan(
+                {
+                    "id": "s1",
+                    "description": "Calculate",
+                    "allowed_tools": ["calculator"],
+                }
+            ),
+            repeated,
+            repeated,
+            repeated,
+            repeated,
+            _response("4"),
+            _verdict(),
+            _final("4"),
+        ]
+    )
+    result = await AgentManager(llm, reliability=False).run("repeat without guard")
+
+    assert result.status is RunStatus.SUCCESS
+    assert result.usage.tool_calls == 4
+
+
+@pytest.mark.asyncio
 async def test_llm_hang_is_bounded_and_returns_typed_timeout():
     class HangingLLM:
         async def complete(self, *_args, **_kwargs):

@@ -1,90 +1,72 @@
-"""Web search tool — DuckDuckGo-backed, with result sanitisation."""
+"""Demo-only DuckDuckGo search using the maintained ``ddgs`` package."""
 
 import logging
 import re
-from typing import Any, Dict, List
+import time
+from typing import Any
+
+from tools.result import ToolErrorType, ToolResult
 
 logger = logging.getLogger(__name__)
+MAX_QUERY_LEN = 200
+MAX_SNIPPET_LEN = 200
+MAX_TITLE_LEN = 120
 
-_MAX_QUERY_LEN = 200  # characters
-_MAX_SNIPPET_LEN = 200  # characters per result snippet
-_MAX_TITLE_LEN = 120  # characters per title
 
-
-def search(query: str, max_results: int = 3) -> str:
-    """Search the web using DuckDuckGo and return formatted, sanitised results.
-
-    Security notes
-    --------------
-    * The query is truncated at ``_MAX_QUERY_LEN`` characters before being
-      sent to DuckDuckGo, preventing excessively long or injected queries.
-    * Titles and snippets from the search provider are treated as *untrusted
-      external content* — HTML/control characters are stripped, and each
-      field is capped in length before being returned to the agent.
-    * The function never raises; network failures return a safe fallback
-      string so the agent can continue without the search result.
-
-    Args:
-        query:       Search query string (will be truncated if too long).
-        max_results: Maximum number of results to return (capped at 5).
-
-    Returns:
-        Formatted, sanitised search results, or a fallback message on failure.
-    """
+def search(query: Any, max_results: int = 3) -> ToolResult:
+    """Search the live web; the registry disables this in tests and evals."""
+    started = time.monotonic()
     if not isinstance(query, str) or not query.strip():
-        return "Error: Empty search query provided"
-
-    # Enforce length limit
-    query = query.strip()[:_MAX_QUERY_LEN]
-    max_results = min(max(1, max_results), 5)
-
+        return _error(
+            ToolErrorType.INVALID_ARGS, "query must be a non-empty string", started
+        )
+    query = query.strip()[:MAX_QUERY_LEN]
     try:
-        from duckduckgo_search import DDGS
+        from ddgs import DDGS
 
-        raw_results: List[Dict[str, Any]] = DDGS().text(query, max_results=max_results)
-    except Exception as exc:
-        logger.warning("Web search network error: %s", exc)
-        return "Search temporarily unavailable — proceeding without it."
-
+        raw_results = DDGS().text(query, max_results=min(max(max_results, 1), 5))
+    except Exception:
+        logger.warning("Demo web search failed", exc_info=True)
+        return _error(ToolErrorType.UPSTREAM, "search provider unavailable", started)
     if not raw_results:
-        return "No search results found for the query."
-
-    formatted: List[str] = []
-    for i, result in enumerate(raw_results, 1):
-        title = _sanitise(result.get("title", ""), _MAX_TITLE_LEN)
-        snippet = _sanitise(result.get("body", ""), _MAX_SNIPPET_LEN)
+        return _error(ToolErrorType.EMPTY_RESULT, "no web results found", started)
+    formatted: list[str] = []
+    for index, result in enumerate(raw_results, 1):
+        title = _sanitise(result.get("title", ""), MAX_TITLE_LEN)
+        body = _sanitise(result.get("body", ""), MAX_SNIPPET_LEN)
         url = _sanitise_url(result.get("href", ""))
-
-        entry = f"{i}. {title}"
-        if snippet:
-            entry += f"\n   {snippet}"
+        text = f"{index}. {title}"
+        if body:
+            text += f"\n   {body}"
         if url:
-            entry += f"\n   {url}"
-        formatted.append(entry)
+            text += f"\n   {url}"
+        formatted.append(text)
+    content = "\n\n".join(formatted)
+    return ToolResult(
+        ok=True, content=content, latency_ms=(time.monotonic() - started) * 1000
+    )
 
-    return "\n\n".join(formatted)
 
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
-
-
-def _sanitise(text: str, max_len: int) -> str:
-    """Strip control characters and cap length."""
+def _sanitise(text: Any, max_len: int) -> str:
     if not isinstance(text, str):
         return ""
-    # Remove ASCII control characters (except newline/tab)
-    text = re.sub(r"[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]", "", text)
-    text = text.strip()
+    text = re.sub(r"[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]", "", text).strip()
     if len(text) > max_len:
         text = text[: max_len - 3] + "..."
     return text
 
 
-def _sanitise_url(url: str) -> str:
-    """Return the URL only if it starts with http/https; empty string otherwise."""
+def _sanitise_url(url: Any) -> str:
     if not isinstance(url, str):
         return ""
     url = url.strip()
-    if url.startswith("http://") or url.startswith("https://"):
-        return url[:300]
-    return ""
+    return url[:300] if url.startswith(("http://", "https://")) else ""
+
+
+def _error(kind: ToolErrorType, message: str, started: float) -> ToolResult:
+    return ToolResult(
+        ok=False,
+        error_type=kind,
+        error_message=message,
+        latency_ms=(time.monotonic() - started) * 1000,
+    )

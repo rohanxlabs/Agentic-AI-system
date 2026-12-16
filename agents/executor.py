@@ -9,7 +9,7 @@ from xml.sax.saxutils import escape
 from agents.models import ToolCallRecord
 from llm.base import LLMClient, LLMResponse
 from tools.result import ToolErrorType, ToolResult
-from tools.tool_registry import TOOL_SCHEMAS
+from tools.tool_registry import get_tool_schemas
 
 ToolRunner = Callable[[str, dict[str, Any] | None, bool], Awaitable[ToolResult]]
 
@@ -56,7 +56,7 @@ class Executor:
         """Run the tool loop, sequentially returning typed tool results."""
         schemas = [
             schema
-            for schema in TOOL_SCHEMAS
+            for schema in get_tool_schemas()
             if schema["function"]["name"] in allowed_tools
         ]
         prior_context = json.dumps(prior_results, ensure_ascii=False, sort_keys=True)

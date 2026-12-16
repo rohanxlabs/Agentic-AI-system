@@ -31,3 +31,22 @@ def test_tool_result_caps_content_and_marks_truncation():
 def test_tool_result_rejects_inconsistent_error_state(payload):
     with pytest.raises(ValidationError):
         ToolResult(**payload)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"ok": False, "error_type": ToolErrorType.UPSTREAM, "retry_after_s": 1},
+        {"ok": False, "error_type": ToolErrorType.RATE_LIMITED, "retry_after_s": -1},
+    ],
+)
+def test_retry_after_is_valid_only_for_nonnegative_rate_limit_hints(payload):
+    with pytest.raises(ValidationError):
+        ToolResult(**payload)
+
+
+def test_rate_limited_result_accepts_retry_after_hint():
+    result = ToolResult(
+        ok=False, error_type=ToolErrorType.RATE_LIMITED, retry_after_s=0.25
+    )
+    assert result.retry_after_s == 0.25

@@ -290,6 +290,15 @@ class TestToolsEndpoint:
         resp = client.get("/tools")
         names = {t["name"] for t in resp.json()}
         assert "calculator" in names
+        assert "sql_query" in names
+        assert "kb_search" in names
+        assert "web_search" not in names
+
+    def test_web_search_schema_requires_enabled_development_flag(self, monkeypatch):
+        monkeypatch.setenv("APP_ENV", "development")
+        monkeypatch.setenv("WEB_SEARCH_ENABLED", "true")
+        client = _make_client()
+        names = {tool["name"] for tool in client.get("/tools").json()}
         assert "web_search" in names
 
 

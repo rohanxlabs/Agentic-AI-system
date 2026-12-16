@@ -34,6 +34,7 @@ class ToolResult(BaseModel):
     content: str = ""
     error_type: ToolErrorType | None = None
     error_message: str | None = None
+    retry_after_s: float | None = None
     truncated: bool = False
     latency_ms: float = 0.0
     attempts: int = Field(default=1, ge=1)
@@ -56,4 +57,9 @@ class ToolResult(BaseModel):
             raise ValueError("successful tool results cannot have an error_type")
         if not self.ok and self.error_type is None:
             raise ValueError("failed tool results require an error_type")
+        if self.retry_after_s is not None:
+            if self.error_type is not ToolErrorType.RATE_LIMITED:
+                raise ValueError("retry_after_s is only valid for rate-limited results")
+            if self.retry_after_s < 0:
+                raise ValueError("retry_after_s must be non-negative")
         return self

@@ -26,8 +26,12 @@ from agents.models import (
 )
 from agents.planner import PlanInvalidError, Planner
 from llm.base import LLMBadResponse, LLMClient, LLMError, LLMResponse, LLMTimeout
-from tools.result import TOOL_RESULT_MAX_CHARS, ToolErrorType, ToolResult
-from tools.tool_registry import TOOL_ALLOWLIST, execute_tool
+from tools.result import ToolErrorType, ToolResult
+from tools.tool_registry import get_enabled_tool_names, get_tool_spec, execute_tool
+from reliability.breaker import CircuitBreaker
+from reliability.budget import BudgetExceeded as _BudgetExceeded, BudgetGuard
+from reliability.loops import LoopDetector, LoopDetectedError
+from reliability.retry import retry_tool
 
 logger = logging.getLogger(__name__)
 
@@ -38,10 +42,6 @@ class _FinalAnswer(BaseModel):
     answer: str
     answerable: bool
     confidence: float = Field(ge=0, le=1)
-
-
-class _BudgetExceeded(Exception):
-    """Internal signal that a run budget was exhausted."""
 
 
 class _UsageState:
@@ -58,6 +58,14 @@ class _UsageState:
         self.budget = budget
         self.clock = clock
         self.started_at = clock()
+        self.guard = BudgetGuard(
+            max_wall_seconds=budget.max_wall_seconds,
+            max_llm_calls=budget.max_llm_calls,
+            max_tool_calls=budget.max_tool_calls,
+            max_total_tokens=budget.max_total_tokens,
+            clock=clock,
+            started_at=self.started_at,
+        )
         self.llm_calls = 0
         self.tool_calls = 0
         self.tokens_in = 0
@@ -67,20 +75,15 @@ class _UsageState:
         return self.budget.max_wall_seconds - (self.clock() - self.started_at)
 
     def _before_call(self, *, tool: bool = False) -> float:
-        remaining = self.remaining_wall()
-        if remaining <= 0:
-            raise _BudgetExceeded("wall-time budget exceeded")
-        if tool:
-            if self.tool_calls >= self.budget.max_tool_calls:
-                raise _BudgetExceeded("tool-call budget exceeded")
-            self.tool_calls += 1
-            return min(self.budget.per_tool_timeout_s, remaining)
-        if self.llm_calls >= self.budget.max_llm_calls:
-            raise _BudgetExceeded("LLM-call budget exceeded")
-        if self.tokens_in + self.tokens_out >= self.budget.max_total_tokens:
-            raise _BudgetExceeded("token budget exceeded")
-        self.llm_calls += 1
-        return min(self.budget.per_llm_call_timeout_s, remaining)
+        timeout = (
+            self.budget.per_tool_timeout_s
+            if tool
+            else self.budget.per_llm_call_timeout_s
+        )
+        result = self.guard.before_call(tool=tool, timeout_s=timeout)
+        self.llm_calls = self.guard.llm_calls
+        self.tool_calls = self.guard.tool_calls
+        return result
 
     async def complete(
         self,
@@ -143,8 +146,7 @@ class _UsageState:
     def _account(self, response: LLMResponse) -> None:
         self.tokens_in += response.tokens_in
         self.tokens_out += response.tokens_out
-        if self.tokens_in + self.tokens_out > self.budget.max_total_tokens:
-            raise _BudgetExceeded("token budget exceeded")
+        self.guard.account_tokens(response.tokens_in, response.tokens_out)
 
     def usage(self) -> Usage:
         return Usage(
@@ -167,6 +169,7 @@ class AgentManager:
         mode: Literal["full", "plain"] | None = None,
         budget: RunBudget | None = None,
         clock: Callable[[], float] = time.monotonic,
+        reliability: bool | None = None,
     ) -> None:
         selected_mode = mode or os.getenv("AGENT_MODE", "full")
         if selected_mode not in ("full", "plain"):
@@ -175,6 +178,12 @@ class AgentManager:
         self.mode: Literal["full", "plain"] = selected_mode  # type: ignore[assignment]
         self.budget = budget or RunBudget()
         self.clock = clock
+        reliability_setting = os.getenv("RELIABILITY", "on").lower()
+        if reliability is None and reliability_setting not in {"on", "off"}:
+            raise ValueError("RELIABILITY must be 'on' or 'off'")
+        self.reliability = (
+            reliability if reliability is not None else reliability_setting == "on"
+        )
         self.injection_suspected = 0
 
     async def run(
@@ -205,19 +214,32 @@ class AgentManager:
         memory_snippets: list[str] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Yield sequenced SSE v2 envelopes and finish with a RunResult."""
-        state = _UsageState(self.llm, self.budget, clock=self.clock)
+        active_budget = self.budget
+        if not self.reliability:
+            active_budget = RunBudget(
+                max_wall_seconds=200,
+                max_llm_calls=60,
+                max_tool_calls=60,
+                max_total_tokens=1_000_000,
+                max_revisions_per_step=self.budget.max_revisions_per_step,
+            )
+        state = _UsageState(self.llm, active_budget, clock=self.clock)
         self.injection_suspected = 0
         llm = state
         permitted_tools = (
-            set(allowed_tools) if allowed_tools is not None else set(TOOL_ALLOWLIST)
+            set(allowed_tools)
+            if allowed_tools is not None
+            else get_enabled_tool_names()
         )
         planner = Planner(
             llm,
             tool_names=permitted_tools,
-            max_steps=self.budget.max_plan_steps,
+            max_steps=active_budget.max_plan_steps,
         )
         critic = Critic(llm)
-        executor = Executor(llm, self._run_tool(state))
+        breaker = CircuitBreaker(clock=self.clock)
+        loop_detector = LoopDetector()
+        executor = Executor(llm, self._run_tool(state, breaker, loop_detector))
         run_id = str(uuid4())
         trace_id = str(uuid4())
         sequence = 0
@@ -349,7 +371,7 @@ class AgentManager:
                         )
                         if (
                             verdict.verdict != "revise"
-                            or revisions >= self.budget.max_revisions_per_step
+                            or revisions >= active_budget.max_revisions_per_step
                         ):
                             break
                         revisions += 1
@@ -423,6 +445,12 @@ class AgentManager:
             yield event(
                 "error", {"failure_type": failure_type.value, "message": str(exc)}
             )
+        except LoopDetectedError as exc:
+            status = RunStatus.PARTIAL if steps else RunStatus.FAILED
+            failure_type = FailureType.LOOP_DETECTED
+            yield event(
+                "error", {"failure_type": failure_type.value, "message": str(exc)}
+            )
         except LLMTimeout as exc:
             status = RunStatus.PARTIAL if steps else RunStatus.FAILED
             failure_type = FailureType.TIMEOUT
@@ -459,13 +487,16 @@ class AgentManager:
         )
         yield event("run_end", {"result": result.model_dump(mode="json")})
 
-    def _run_tool(self, state: _UsageState) -> ToolRunner:
+    def _run_tool(
+        self,
+        state: _UsageState,
+        breaker: CircuitBreaker,
+        loop_detector: LoopDetector,
+    ) -> ToolRunner:
         async def run_tool(
             name: str, arguments: dict[str, Any] | None, allowed: bool
         ) -> ToolResult:
-            remaining = state.remaining_wall()
-            timeout = state._before_call(tool=True)
-            wall_limited = remaining <= state.budget.per_tool_timeout_s
+            state._before_call(tool=True)
             if not allowed:
                 return ToolResult(
                     ok=False,
@@ -478,36 +509,71 @@ class AgentManager:
                     error_type=ToolErrorType.INVALID_ARGS,
                     error_message="Tool arguments must be a JSON object",
                 )
+            tool_spec = get_tool_spec(name)
+            if tool_spec is None:
+                return ToolResult(
+                    ok=False,
+                    error_type=ToolErrorType.NOT_ALLOWED,
+                    error_message=f"Tool {name} is not enabled",
+                )
+            if self.reliability:
+                loop_state = loop_detector.observe(name, arguments)
+                if loop_state == "warn":
+                    return ToolResult(
+                        ok=False,
+                        error_type=ToolErrorType.LOOP_DETECTED,
+                        error_message="You already made this exact call; change approach.",
+                    )
+                if loop_state == "stop":
+                    raise LoopDetectedError(f"Repeated tool call detected: {name}")
+                if not breaker.allow(name):
+                    return ToolResult(
+                        ok=False,
+                        error_type=ToolErrorType.CIRCUIT_OPEN,
+                        error_message=f"Tool {name} is temporarily unavailable",
+                    )
+
             started_at = self.clock()
+            tool_timeout = min(
+                state.budget.per_tool_timeout_s,
+                tool_spec.timeout_s,
+                state.remaining_wall(),
+            )
+            tool_deadline = started_at + tool_timeout
+            first_attempt = True
+
+            async def operation() -> ToolResult:
+                nonlocal first_attempt
+                if first_attempt:
+                    first_attempt = False
+                else:
+                    state._before_call(tool=True)
+                return await asyncio.to_thread(execute_tool, name, arguments)
+
             try:
-                async with asyncio.timeout(timeout):
-                    raw_result = await asyncio.to_thread(execute_tool, name, arguments)
+                async with asyncio.timeout(tool_timeout):
+                    if self.reliability:
+                        raw_result = await retry_tool(
+                            operation,
+                            remaining_seconds=lambda: min(
+                                state.remaining_wall(), tool_deadline - self.clock()
+                            ),
+                            clock=self.clock,
+                        )
+                    else:
+                        raw_result = await operation()
             except TimeoutError as exc:
-                if wall_limited or state.remaining_wall() <= 0:
+                if state.remaining_wall() <= 0:
                     raise _BudgetExceeded("wall-time budget exceeded") from exc
                 return ToolResult(
                     ok=False,
                     error_type=ToolErrorType.TIMEOUT,
-                    error_message=f"Tool {name} exceeded {timeout:g} seconds",
+                    error_message=f"Tool {name} exceeded {tool_timeout:g} seconds",
                     latency_ms=(self.clock() - started_at) * 1000,
                 )
-            if isinstance(raw_result, ToolResult):
-                return raw_result
-            content = str(raw_result)
-            latency_ms = max(0.0, (self.clock() - started_at) * 1000)
-            if content.startswith("Error"):
-                return ToolResult(
-                    ok=False,
-                    error_type=ToolErrorType.UPSTREAM,
-                    error_message=content[:TOOL_RESULT_MAX_CHARS],
-                    latency_ms=latency_ms,
-                )
-            return ToolResult(
-                ok=True,
-                content=content[:TOOL_RESULT_MAX_CHARS],
-                truncated=len(content) > TOOL_RESULT_MAX_CHARS,
-                latency_ms=latency_ms,
-            )
+            if self.reliability:
+                breaker.record(name, raw_result)
+            return raw_result
 
         return run_tool
 

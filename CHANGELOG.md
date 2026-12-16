@@ -29,3 +29,17 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 - Added `ScriptedLLM` and a SHA-256 keyed text cassette wrapper with live, record, and strict replay modes.
 - Kept provider/API callers on the existing sync path; their migration is scheduled for later milestones.
 - Verification used only fake provider responses; no LLM provider or web calls were made.
+
+## M2.1 — LLM reliability cleanup
+
+- Added the previously untracked `AGENTS.md` and `SPEC.md` unchanged. Confirmed `v1-baseline` points to `363b945` and removed the safely deletable local `v2-rebuild` branch.
+- Enabled Ruff `B` and `ASYNC`, removed global `E402` and `F401` ignores, and recorded narrow per-file exceptions for observed legacy lint findings and regression conftest path bootstrapping.
+- Retried plain Groq connection errors on both completion paths and made exhausted connections report `Groq connection failed after retries`.
+- Added deterministic cassette manifests for model and temperature. Replay uses manifest values unless explicitly overridden; record rejects mismatched settings. Documented that cassette replay is only a CI smoke check, not a real experiment.
+- Documented total-call timeout budget semantics and tested a hanging first attempt followed by a successful retry. Set pytest-asyncio's default fixture loop scope to `function`.
+- Added 9 focused tests. `scripts/check.sh` passed: 146 passed, 15 xfailed.
+
+### Known gaps
+
+- Existing lint exceptions remain only for observed findings in legacy files scheduled for M3/M5 cleanup; the regression conftest retains `E402` for its root-path bootstrap.
+- Cassette replay returns the same result for a matching request and does not measure real model behavior; real experiments still require live owner-run evaluations.

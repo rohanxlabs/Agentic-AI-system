@@ -6,7 +6,6 @@ from pathlib import Path
 
 from rich.console import Console
 from rich.panel import Panel
-from rich.text import Text
 
 from llm.groq_llm import GroqLLM
 from memory.short_term import ShortTermMemory

@@ -1,6 +1,5 @@
 """Tests for the tool system — no LLM calls, no network calls."""
 
-import pytest
 from tools.calculator import calculate
 from tools.tool_registry import (
     execute_tool,

@@ -1,7 +1,7 @@
 """Tests for agent classes — LLM is fully mocked, no API calls."""
 
 import pytest
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 from memory.short_term import ShortTermMemory
 from memory.long_term import LongTermMemory

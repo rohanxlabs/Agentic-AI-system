@@ -1,12 +1,9 @@
 """Tests for session management — no LLM, no embeddings required."""
 
-import pytest
 import time
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from session.session_manager import SessionStore
-from memory.short_term import ShortTermMemory
-from memory.long_term import LongTermMemory
 
 
 class TestSessionStore:

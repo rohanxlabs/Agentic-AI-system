@@ -4,6 +4,7 @@
 
 - **Ruff:** Added for linting and formatting, as required by `SPEC.md` §7.
 - **mypy:** Added for the static type check required by `SPEC.md` §7.
+- **Ruff rules:** Enable `B` and `ASYNC`; remove global `E402`/`F401` suppression. Keep only observed legacy per-file exceptions until M3/M5 rewrites; retain `E402` for regression conftest because its imports follow root-path bootstrap. Remove unused imports from maintainable files.
 
 ## M2 — Default model
 

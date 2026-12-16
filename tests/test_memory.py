@@ -1,10 +1,8 @@
 """Tests for short-term and long-term memory — no LLM, no embeddings required."""
 
-import pytest
 import json
-import tempfile
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
 
 from memory.short_term import ShortTermMemory
 from memory.long_term import LongTermMemory

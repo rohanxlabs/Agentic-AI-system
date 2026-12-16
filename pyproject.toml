@@ -9,8 +9,19 @@ target-version = "py311"
 line-length = 88
 
 [tool.ruff.lint]
-select = ["E4", "E7", "E9", "F"]
-ignore = ["E401", "E402", "F401"]
+select = ["E4", "E7", "E9", "F", "B", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+# Legacy modules are scheduled for the named milestone rewrites.
+"api.py" = ["B008", "B904", "E401", "F401"] # legacy: removed/rewritten in M3/M5
+"agents/manager_agent.py" = ["F401"] # legacy: removed/rewritten in M3/M5
+"config/config.py" = ["E402"] # legacy: removed/rewritten in M3/M5
+"session/session_manager.py" = ["F401"] # legacy: removed/rewritten in M3/M5
+"scripts/_verify_imports.py" = ["E402", "F401"] # legacy: removed/rewritten in M3/M5
+"scripts/_verify_security.py" = ["E402", "F401"] # legacy: removed/rewritten in M3/M5
+"start.py" = ["F401"] # legacy: removed/rewritten in M3/M5
+# Imports follow the deliberate repository-root path bootstrap.
+"tests/regression/conftest.py" = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -24,3 +35,4 @@ python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --tb=short"
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

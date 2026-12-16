@@ -12,7 +12,6 @@ from groq import APIStatusError, APITimeoutError, RateLimitError
 
 from llm.base import (
     DEFAULT_MODEL,
-    LLMError,
     LLMRateLimited,
     LLMResponse,
     LLMBadResponse,

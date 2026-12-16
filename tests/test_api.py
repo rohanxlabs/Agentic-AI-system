@@ -4,7 +4,6 @@ Uses FastAPI's TestClient with the ManagerAgent fully mocked so these
 tests run fast and free.
 """
 
-import pytest
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 

@@ -133,6 +133,7 @@ class ToolResult(BaseModel):
     )
     error_type: ToolErrorType | None = None
     error_message: str | None = None
+    retry_after_s: float | None = None
     truncated: bool = False
     latency_ms: float = 0.0
     attempts: int = 1

@@ -179,6 +179,7 @@ class GroqLLMClient:
                     status == 429
                     or (status is not None and status >= 500)
                     or isinstance(exc, (APITimeoutError, TimeoutError))
+                    or isinstance(exc, APIConnectionError)
                 )
                 if not retriable:
                     if status is not None:
@@ -196,6 +197,10 @@ class GroqLLMClient:
                     if isinstance(exc, (APITimeoutError, TimeoutError)):
                         raise LLMTimeout(
                             "Groq request timed out after retries"
+                        ) from exc
+                    if isinstance(exc, APIConnectionError):
+                        raise LLMError(
+                            "Groq connection failed after retries"
                         ) from exc
                     raise LLMError(
                         "Groq upstream request failed after retries"

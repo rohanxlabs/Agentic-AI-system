@@ -8,10 +8,11 @@ from typing import Any
 
 import httpx
 import pytest
-from groq import APIStatusError, APITimeoutError, RateLimitError
+from groq import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
 
 from llm.base import (
     DEFAULT_MODEL,
+    LLMError,
     LLMRateLimited,
     LLMResponse,
     LLMBadResponse,
@@ -76,6 +77,55 @@ def _status_error(status_code: int, retry_after: str | None = None) -> APIStatus
     )
     error_type = RateLimitError if status_code == 429 else APIStatusError
     return error_type("simulated provider response", response=response, body=None)
+
+
+def _connection_error() -> APIConnectionError:
+    request = httpx.Request(
+        "POST", "https://api.groq.com/openai/v1/chat/completions"
+    )
+    return APIConnectionError(request=request)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["complete", "complete_with_tools"])
+async def test_connection_error_retries_then_succeeds(method: str):
+    provider, completions = _provider(
+        [_connection_error(), _provider_response(text="recovered")]
+    )
+
+    client = GroqLLMClient(
+        client=provider,
+        sleep=lambda _delay: asyncio.sleep(0),
+        uniform=lambda _low, _high: 0,
+    )
+    if method == "complete":
+        response = await client.complete([])
+    else:
+        response = await client.complete_with_tools([], [])
+
+    assert response.text == "recovered"
+    assert len(completions.calls) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["complete", "complete_with_tools"])
+async def test_connection_error_exhaustion_has_clear_message(method: str):
+    provider, completions = _provider(
+        [_connection_error(), _connection_error(), _connection_error()]
+    )
+    client = GroqLLMClient(
+        client=provider,
+        sleep=lambda _delay: asyncio.sleep(0),
+        uniform=lambda _low, _high: 0,
+    )
+
+    with pytest.raises(LLMError, match="connection failed"):
+        if method == "complete":
+            await client.complete([])
+        else:
+            await client.complete_with_tools([], [])
+
+    assert len(completions.calls) == 3
 
 
 @pytest.mark.asyncio

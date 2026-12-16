@@ -243,11 +243,16 @@ Types: `run_start`, `plan`, `step_start`, `tool_call`, `tool_result`, `critique`
 ### 5.6 LLM client — `llm/base.py`
 
 ```python
+class ToolCallRequest(BaseModel):
+    id: str
+    name: str
+    raw_arguments: str
+    parsed_arguments: dict | None
+
+
 class LLMResponse(BaseModel):
     text: str | None
-    tool_calls: list[
-        ToolCallRequest
-    ]  # name, raw_arguments: str, parsed_arguments: dict | None
+    tool_calls: list[ToolCallRequest]
     tokens_in: int
     tokens_out: int
     latency_ms: float

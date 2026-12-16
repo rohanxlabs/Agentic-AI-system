@@ -1,10 +1,17 @@
 """Tests for the tool system — no LLM calls, no network calls."""
+
 import pytest
 from tools.calculator import calculate
-from tools.tool_registry import execute_tool, TOOL_ALLOWLIST, MAX_ARG_LENGTH, MAX_RESULT_LENGTH
+from tools.tool_registry import (
+    execute_tool,
+    TOOL_ALLOWLIST,
+    MAX_ARG_LENGTH,
+    MAX_RESULT_LENGTH,
+)
 
 
 # ── Calculator ────────────────────────────────────────────────────────────────
+
 
 class TestCalculator:
     def test_addition(self):
@@ -77,6 +84,7 @@ class TestCalculator:
 
 # ── Tool registry ─────────────────────────────────────────────────────────────
 
+
 class TestToolRegistry:
     def test_allowlist_blocks_unknown_tool(self):
         result = execute_tool("shell_exec", {"cmd": "whoami"})
@@ -125,13 +133,17 @@ class TestToolRegistry:
         """A pathologically large result must be truncated."""
         # The calculator won't produce huge output, so patch the handler
         from unittest.mock import patch
+
         huge_str = "A" * (MAX_RESULT_LENGTH + 500)
-        with patch("tools.tool_registry._DISPATCH", {
-            "calculator": (
-                lambda args: args.get("expression", ""),
-                lambda e: huge_str,
-            )
-        }):
+        with patch(
+            "tools.tool_registry._DISPATCH",
+            {
+                "calculator": (
+                    lambda args: args.get("expression", ""),
+                    lambda e: huge_str,
+                )
+            },
+        ):
             # Must be capped
             result = execute_tool("calculator", {"expression": "test"})
             assert len(result) <= MAX_RESULT_LENGTH + len("\n[result truncated]") + 5
@@ -139,26 +151,33 @@ class TestToolRegistry:
     def test_all_schema_tools_in_allowlist(self):
         """Every tool with a schema must be in the allowlist."""
         from tools.tool_registry import TOOL_SCHEMAS
+
         for schema in TOOL_SCHEMAS:
             name = schema["function"]["name"]
-            assert name in TOOL_ALLOWLIST, f"Tool '{name}' has schema but is not in allowlist"
+            assert name in TOOL_ALLOWLIST, (
+                f"Tool '{name}' has schema but is not in allowlist"
+            )
 
 
 # ── Web search sanitiser ──────────────────────────────────────────────────────
 
+
 class TestWebSearchSanitiser:
     def test_empty_query(self):
         from tools.web_search import search
+
         result = search("")
         assert "Error" in result
 
     def test_whitespace_query(self):
         from tools.web_search import search
+
         result = search("   ")
         assert "Error" in result
 
     def test_sanitise_helper_strips_control_chars(self):
         from tools.web_search import _sanitise
+
         dirty = "Hello\x00\x07World\x1f"
         clean = _sanitise(dirty, 100)
         assert "\x00" not in clean
@@ -168,22 +187,26 @@ class TestWebSearchSanitiser:
 
     def test_sanitise_helper_caps_length(self):
         from tools.web_search import _sanitise
+
         long_text = "A" * 300
         result = _sanitise(long_text, 50)
         assert len(result) <= 53  # 50 + "..."
 
     def test_sanitise_url_rejects_non_http(self):
         from tools.web_search import _sanitise_url
+
         assert _sanitise_url("javascript:alert(1)") == ""
         assert _sanitise_url("file:///etc/passwd") == ""
         assert _sanitise_url("ftp://example.com") == ""
 
     def test_sanitise_url_accepts_https(self):
         from tools.web_search import _sanitise_url
+
         url = "https://example.com/path"
         assert _sanitise_url(url) == url
 
     def test_sanitise_url_accepts_http(self):
         from tools.web_search import _sanitise_url
+
         url = "http://example.com"
         assert _sanitise_url(url) == url

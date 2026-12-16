@@ -1,4 +1,5 @@
 """Groq LLM integration module."""
+
 import os
 import logging
 import time
@@ -156,12 +157,13 @@ class GroqLLM:
             for tc in message.tool_calls:
                 try:
                     import json
+
                     arguments = json.loads(tc.function.arguments)
                 except (ValueError, TypeError):
                     arguments = {}
                 tool_calls.append(
                     {
-                        "id": tc.id,          # preserved — needed for role="tool" messages
+                        "id": tc.id,  # preserved — needed for role="tool" messages
                         "name": tc.function.name,
                         "arguments": arguments,
                     }

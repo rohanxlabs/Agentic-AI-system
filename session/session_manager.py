@@ -1,4 +1,5 @@
 """Session management — creates and tracks isolated per-session memory."""
+
 import uuid
 import time
 import logging
@@ -88,7 +89,9 @@ class SessionStore:
             summaries.append(
                 {
                     "id": sid,
-                    "created_at": datetime.fromtimestamp(data["created_at"]).isoformat(),
+                    "created_at": datetime.fromtimestamp(
+                        data["created_at"]
+                    ).isoformat(),
                     "last_used": datetime.fromtimestamp(data["last_used"]).isoformat(),
                     "goal": data.get("goal"),
                     "status": data.get("status", "idle"),
@@ -119,9 +122,7 @@ class SessionStore:
         """
         cutoff = time.time() - max_age_seconds
         stale = [
-            sid
-            for sid, data in self._sessions.items()
-            if data["last_used"] < cutoff
+            sid for sid, data in self._sessions.items() if data["last_used"] < cutoff
         ]
         for sid in stale:
             del self._sessions[sid]

@@ -1,4 +1,5 @@
 """FastAPI application for the Agentic AI System."""
+
 import asyncio
 import json
 import logging
@@ -94,6 +95,7 @@ app.add_middleware(
 
 # ── Auth dependency ───────────────────────────────────────────────────────────
 
+
 async def verify_api_key(request: Request) -> None:
     """Verify X-API-Key header when API_AUTH_KEY is configured."""
     if not API_AUTH_KEY:
@@ -104,6 +106,7 @@ async def verify_api_key(request: Request) -> None:
 
 
 # ── Request / Response models ─────────────────────────────────────────────────
+
 
 class RunRequest(BaseModel):
     goal: str
@@ -130,6 +133,7 @@ class CreateSessionRequest(BaseModel):
 
 # ── Agent factory ─────────────────────────────────────────────────────────────
 
+
 def _build_manager(stm: Any, ltm: Any, enable_tools: bool) -> ManagerAgent:
     llm = GroqLLM()
     planner = PlannerAgent("Planner", llm, stm, ltm)
@@ -139,6 +143,7 @@ def _build_manager(stm: Any, ltm: Any, enable_tools: bool) -> ManagerAgent:
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
+
 
 @app.get("/", tags=["Health"])
 async def root() -> Dict[str, str]:
@@ -159,9 +164,7 @@ def run_system(
     if len(goal) > 2000:
         raise HTTPException(status_code=400, detail="Goal exceeds 2000 character limit")
 
-    session_id, session = session_store.get_or_create(
-        run_request.session_id, goal=goal
-    )
+    session_id, session = session_store.get_or_create(run_request.session_id, goal=goal)
     session["status"] = "running"
 
     try:
@@ -208,9 +211,7 @@ async def run_system_stream(
     if len(goal) > 2000:
         raise HTTPException(status_code=400, detail="Goal exceeds 2000 character limit")
 
-    session_id, session = session_store.get_or_create(
-        run_request.session_id, goal=goal
-    )
+    session_id, session = session_store.get_or_create(run_request.session_id, goal=goal)
 
     async def event_generator():
         session["status"] = "running"
@@ -218,9 +219,7 @@ async def run_system_stream(
             manager = _build_manager(
                 session["stm"], session["ltm"], run_request.enable_tools
             )
-            logger.info(
-                "stream  session=%s goal=%r", session_id, goal[:80]
-            )
+            logger.info("stream  session=%s goal=%r", session_id, goal[:80])
             for event in manager.run_streaming(goal):
                 if event.get("type") == "complete":
                     event = {**event, "session_id": session_id}
@@ -240,6 +239,7 @@ async def run_system_stream(
 
 
 # ── Sessions ──────────────────────────────────────────────────────────────────
+
 
 @app.get("/sessions", tags=["Sessions"])
 @limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
@@ -300,6 +300,7 @@ def delete_session_endpoint(
 
 # ── Memory ────────────────────────────────────────────────────────────────────
 
+
 @app.get("/memory/stats", tags=["Memory"])
 @limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
 def get_memory_stats(
@@ -329,6 +330,7 @@ def get_memory_stats(
                 if oldest:
                     try:
                         from datetime import datetime as _dt
+
                         days = max(
                             (_dt.now() - _dt.fromisoformat(oldest)).total_seconds()
                             / 86400,
@@ -353,6 +355,7 @@ def get_memory_stats(
 
 
 # ── Agents ────────────────────────────────────────────────────────────────────
+
 
 @app.get("/agents/status", tags=["Agents"])
 @limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
@@ -383,6 +386,7 @@ def get_agent_statuses(
 
 # ── Tools ─────────────────────────────────────────────────────────────────────
 
+
 @app.get("/tools", tags=["Tools"])
 @limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
 def get_tools(
@@ -403,11 +407,10 @@ def get_tools(
 
 # ── Metrics ───────────────────────────────────────────────────────────────────
 
+
 @app.get("/metrics", tags=["Metrics"])
 @limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
-def get_metrics(
-    request: Request, _: Any = Depends(verify_api_key)
-) -> Dict[str, Any]:
+def get_metrics(request: Request, _: Any = Depends(verify_api_key)) -> Dict[str, Any]:
     """Return basic system metrics."""
     uptime_s = time.time() - getattr(app.state, "start_time", time.time())
     h = int(uptime_s // 3600)
@@ -418,6 +421,7 @@ def get_metrics(
     memory_total = 0
     try:
         import psutil, os as _os
+
         proc = psutil.Process(_os.getpid())
         memory_used = proc.memory_info().rss
         memory_total = psutil.virtual_memory().total
@@ -429,9 +433,7 @@ def get_metrics(
         "total_requests": getattr(app.state, "total_requests", 0),
         "successful_requests": getattr(app.state, "successful_requests", 0),
         "failed_requests": getattr(app.state, "failed_requests", 0),
-        "avg_response_time": round(
-            getattr(app.state, "avg_response_time", 0.0), 3
-        ),
+        "avg_response_time": round(getattr(app.state, "avg_response_time", 0.0), 3),
         "active_sessions": session_store.get_session_count(),
         "memory_usage": {
             "used": memory_used,
@@ -443,14 +445,13 @@ def get_metrics(
 
 # ── Middleware ────────────────────────────────────────────────────────────────
 
+
 @app.middleware("http")
 async def metrics_middleware(request: Request, call_next):
     start = time.time()
     try:
         response = await call_next(request)
-        app.state.successful_requests = (
-            getattr(app.state, "successful_requests", 0) + 1
-        )
+        app.state.successful_requests = getattr(app.state, "successful_requests", 0) + 1
         return response
     except Exception:
         app.state.failed_requests = getattr(app.state, "failed_requests", 0) + 1
@@ -466,6 +467,7 @@ async def metrics_middleware(request: Request, call_next):
 
 
 # ── Background helpers ────────────────────────────────────────────────────────
+
 
 async def _cleanup_loop() -> None:
     """Periodically evict sessions idle for more than 1 hour."""

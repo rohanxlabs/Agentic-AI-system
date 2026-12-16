@@ -1,4 +1,5 @@
 """Main entry point for the Agentic AI System."""
+
 import logging
 import sys
 from pathlib import Path
@@ -23,10 +24,7 @@ log_path.parent.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(
     level=LOG_LEVEL,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[
-        logging.FileHandler(log_path),
-        logging.StreamHandler()
-    ]
+    handlers=[logging.FileHandler(log_path), logging.StreamHandler()],
 )
 logger = logging.getLogger(__name__)
 console = Console()
@@ -37,7 +35,7 @@ def main() -> None:
     try:
         # Initialize components
         logger.info("Initializing Agentic AI System...")
-        
+
         llm = GroqLLM()
         stm = ShortTermMemory()
         ltm = LongTermMemory()
@@ -47,34 +45,34 @@ def main() -> None:
         critic = CriticAgent("Critic", llm, stm, ltm)
 
         manager = ManagerAgent(planner, executor, critic, ltm)
-        
+
         # Get user goal
         console.print("\n[bold cyan]Agentic AI System[/bold cyan]", justify="center")
         console.print("-" * 50, justify="center")
-        
+
         goal = console.input("\n[bold]Enter your autonomous goal:[/bold] ")
-        
+
         if not goal.strip():
             console.print("[red]Error: Goal cannot be empty[/red]")
             return
-        
+
         console.print(Panel(goal, title="Goal", expand=False))
-        
+
         # Run the system
         logger.info(f"Starting system with goal: {goal}")
         console.print("\n[bold cyan]Running Level-10 Agentic System...[/bold cyan]\n")
-        
+
         results = manager.run(goal)
-        
+
         # Display results
         console.print(Panel("[bold green]FINAL OUTPUT[/bold green]", expand=False))
         for i, result in enumerate(results, 1):
             console.print(f"\n[bold yellow]Result {i}:[/bold yellow]")
             console.print(result)
-        
+
         logger.info("System completed successfully")
         console.print("\n[bold green]✓ System completed successfully[/bold green]")
-        
+
     except ValueError as e:
         logger.error(f"Configuration error: {e}")
         console.print(f"[red]Configuration Error: {e}[/red]")

@@ -1,4 +1,5 @@
 """Planner agent — breaks a goal into numbered, executable steps."""
+
 import logging
 from agents.base_agent import BaseAgent
 
@@ -39,7 +40,9 @@ class PlannerAgent(BaseAgent):
         try:
             memories = self.ltm.recall_relevant(goal)
         except Exception:
-            logger.warning("LTM recall failed during planning — skipping memory context.")
+            logger.warning(
+                "LTM recall failed during planning — skipping memory context."
+            )
             return ""
         if not memories:
             return ""

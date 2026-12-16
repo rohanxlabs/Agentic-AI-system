@@ -1,13 +1,14 @@
 """Web search tool — DuckDuckGo-backed, with result sanitisation."""
+
 import logging
 import re
 from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
 
-_MAX_QUERY_LEN = 200      # characters
-_MAX_SNIPPET_LEN = 200    # characters per result snippet
-_MAX_TITLE_LEN = 120      # characters per title
+_MAX_QUERY_LEN = 200  # characters
+_MAX_SNIPPET_LEN = 200  # characters per result snippet
+_MAX_TITLE_LEN = 120  # characters per title
 
 
 def search(query: str, max_results: int = 3) -> str:
@@ -39,6 +40,7 @@ def search(query: str, max_results: int = 3) -> str:
 
     try:
         from duckduckgo_search import DDGS
+
         raw_results: List[Dict[str, Any]] = DDGS().text(query, max_results=max_results)
     except Exception as exc:
         logger.warning("Web search network error: %s", exc)
@@ -64,6 +66,7 @@ def search(query: str, max_results: int = 3) -> str:
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
 
 def _sanitise(text: str, max_len: int) -> str:
     """Strip control characters and cap length."""

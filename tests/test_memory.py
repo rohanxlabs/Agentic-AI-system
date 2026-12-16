@@ -1,4 +1,5 @@
 """Tests for short-term and long-term memory — no LLM, no embeddings required."""
+
 import pytest
 import json
 import tempfile
@@ -10,6 +11,7 @@ from memory.long_term import LongTermMemory
 
 
 # ── Short-term memory ─────────────────────────────────────────────────────────
+
 
 class TestShortTermMemory:
     def test_add_and_get(self):
@@ -56,6 +58,7 @@ class TestShortTermMemory:
 
 # ── Long-term memory ──────────────────────────────────────────────────────────
 
+
 class TestLongTermMemory:
     """These tests mock out sentence-transformers so they run without the model."""
 
@@ -68,6 +71,7 @@ class TestLongTermMemory:
         ltm = self._make_ltm(tmp_path)
         # Mock the embedder to return a numpy array (as the real model does)
         import numpy as np
+
         mock_embedder = MagicMock()
         mock_embedder.encode.return_value = np.array([0.1, 0.2, 0.3])
         ltm._embedder = mock_embedder
@@ -78,6 +82,7 @@ class TestLongTermMemory:
 
     def test_persistence_to_file(self, tmp_path):
         import numpy as np
+
         storage = str(tmp_path / "memory.json")
         ltm = LongTermMemory(storage_file=storage)
         mock_embedder = MagicMock()
@@ -93,6 +98,7 @@ class TestLongTermMemory:
 
     def test_recall_recent(self, tmp_path):
         import numpy as np
+
         ltm = self._make_ltm(tmp_path)
         mock_embedder = MagicMock()
         mock_embedder.encode.return_value = np.array([0.1, 0.2, 0.3])
@@ -120,6 +126,7 @@ class TestLongTermMemory:
     def test_isolation_between_files(self, tmp_path):
         """Two LTM instances with different storage paths must not share data."""
         import numpy as np
+
         ltm1 = LongTermMemory(storage_file=str(tmp_path / "a.json"))
         ltm2 = LongTermMemory(storage_file=str(tmp_path / "b.json"))
 
@@ -141,6 +148,7 @@ class TestLongTermMemory:
 
     def test_persist_creates_file(self, tmp_path):
         import numpy as np
+
         storage = str(tmp_path / "new.json")
         ltm = LongTermMemory(storage_file=storage)
         mock = MagicMock()

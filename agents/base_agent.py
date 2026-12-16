@@ -1,4 +1,5 @@
 """Base agent — thin wrapper that combines an LLM with short- and long-term memory."""
+
 import logging
 from typing import Any
 

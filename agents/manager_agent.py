@@ -1,4 +1,5 @@
 """Manager agent — orchestrates the Plan → Execute → Critique → Refine loop."""
+
 import re
 import time
 import logging
@@ -58,7 +59,9 @@ class ManagerAgent:
 
         for event in self.run_streaming(goal):
             if time.time() > deadline:
-                logger.error("Run exceeded maximum allowed time (%ds).", _MAX_RUN_SECONDS)
+                logger.error(
+                    "Run exceeded maximum allowed time (%ds).", _MAX_RUN_SECONDS
+                )
                 break
             if event["type"] == "complete":
                 results.append(event["result"])
@@ -70,9 +73,7 @@ class ManagerAgent:
             return [results[-1]]
         return results
 
-    def run_streaming(
-        self, goal: str
-    ) -> Generator[Dict[str, Any], None, None]:
+    def run_streaming(self, goal: str) -> Generator[Dict[str, Any], None, None]:
         """Execute the goal and yield structured observability events."""
         deadline = time.time() + _MAX_RUN_SECONDS
 
@@ -144,7 +145,9 @@ class ManagerAgent:
                 # ---- Execute ------------------------------------------------
                 try:
                     if self.enable_tools:
-                        result, tool_events = self.executor.execute_task_with_tools(step)
+                        result, tool_events = self.executor.execute_task_with_tools(
+                            step
+                        )
                         # Surface tool invocations individually
                         for ev in tool_events:
                             yield {

@@ -1,4 +1,5 @@
 """Critic agent — evaluates execution results and identifies improvements."""
+
 from agents.base_agent import BaseAgent
 
 

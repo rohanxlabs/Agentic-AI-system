@@ -1,5 +1,7 @@
 """Security verification — run after fixes."""
+
 import sys
+
 sys.path.insert(0, ".")
 
 from tools.tool_registry import execute_tool, TOOL_ALLOWLIST
@@ -37,6 +39,7 @@ print(f"PASS: division by zero handled -> {r}")
 # 7. Goal length cap in pydantic model (simulate)
 from pydantic import ValidationError
 from api import RunRequest
+
 try:
     # Should succeed at exactly 2000 chars
     req = RunRequest(goal="x" * 2000, enable_tools=True)

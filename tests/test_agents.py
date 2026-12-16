@@ -1,4 +1,5 @@
 """Tests for agent classes — LLM is fully mocked, no API calls."""
+
 import pytest
 from unittest.mock import MagicMock, patch, call
 
@@ -12,6 +13,7 @@ from agents.manager_agent import ManagerAgent
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
+
 
 @pytest.fixture
 def mock_llm():
@@ -37,6 +39,7 @@ def mock_ltm():
 
 
 # ── BaseAgent ─────────────────────────────────────────────────────────────────
+
 
 class TestBaseAgent:
     def test_think_calls_llm(self, mock_llm, mock_stm, mock_ltm):
@@ -73,6 +76,7 @@ class TestBaseAgent:
 
 # ── PlannerAgent ──────────────────────────────────────────────────────────────
 
+
 class TestPlannerAgent:
     def test_create_plan_returns_llm_output(self, mock_llm, mock_stm, mock_ltm):
         mock_llm.call.return_value = "1. Step one\n2. Step two"
@@ -103,6 +107,7 @@ class TestPlannerAgent:
 
 # ── ExecutorAgent ─────────────────────────────────────────────────────────────
 
+
 class TestExecutorAgent:
     def test_execute_task_returns_llm_output(self, mock_llm, mock_stm, mock_ltm):
         executor = ExecutorAgent("Executor", mock_llm, mock_stm, mock_ltm)
@@ -126,7 +131,11 @@ class TestExecutorAgent:
             {
                 "content": None,
                 "tool_calls": [
-                    {"id": "call_abc", "name": "calculator", "arguments": {"expression": "6*7"}}
+                    {
+                        "id": "call_abc",
+                        "name": "calculator",
+                        "arguments": {"expression": "6*7"},
+                    }
                 ],
             },
             # Round 2: LLM gives final answer
@@ -134,7 +143,9 @@ class TestExecutorAgent:
         ]
         executor = ExecutorAgent("Executor", mock_llm, mock_stm, mock_ltm)
 
-        with patch("agents.executor_agent.execute_tool", return_value="42") as mock_exec:
+        with patch(
+            "agents.executor_agent.execute_tool", return_value="42"
+        ) as mock_exec:
             result, tool_events = executor.execute_task_with_tools("what is 6*7?")
 
         mock_exec.assert_called_once_with("calculator", {"expression": "6*7"})
@@ -144,14 +155,20 @@ class TestExecutorAgent:
         assert tool_events[0]["output"] == "42"
         assert tool_events[0]["status"] == "ok"
 
-    def test_execute_task_with_tools_correct_protocol(self, mock_llm, mock_stm, mock_ltm):
+    def test_execute_task_with_tools_correct_protocol(
+        self, mock_llm, mock_stm, mock_ltm
+    ):
         """Second LLM call must include role='tool' message with tool_call_id."""
         tool_call_id = "call_xyz_123"
         mock_llm.call_with_tools.side_effect = [
             {
                 "content": None,
                 "tool_calls": [
-                    {"id": tool_call_id, "name": "calculator", "arguments": {"expression": "1+1"}}
+                    {
+                        "id": tool_call_id,
+                        "name": "calculator",
+                        "arguments": {"expression": "1+1"},
+                    }
                 ],
             },
             {"content": "Result is 2", "tool_calls": []},
@@ -163,25 +180,35 @@ class TestExecutorAgent:
 
         # Inspect the second call's messages
         second_call_messages = mock_llm.call_with_tools.call_args_list[1][0][0]
-        tool_result_messages = [m for m in second_call_messages if m.get("role") == "tool"]
+        tool_result_messages = [
+            m for m in second_call_messages if m.get("role") == "tool"
+        ]
         assert len(tool_result_messages) == 1
         assert tool_result_messages[0]["tool_call_id"] == tool_call_id
         assert tool_result_messages[0]["content"] == "2"
 
-    def test_execute_task_with_tools_error_tool_result(self, mock_llm, mock_stm, mock_ltm):
+    def test_execute_task_with_tools_error_tool_result(
+        self, mock_llm, mock_stm, mock_ltm
+    ):
         """A tool returning an error string should mark event status='error'."""
         mock_llm.call_with_tools.side_effect = [
             {
                 "content": None,
                 "tool_calls": [
-                    {"id": "call_1", "name": "calculator", "arguments": {"expression": "1/0"}}
+                    {
+                        "id": "call_1",
+                        "name": "calculator",
+                        "arguments": {"expression": "1/0"},
+                    }
                 ],
             },
             {"content": "Cannot divide by zero", "tool_calls": []},
         ]
         executor = ExecutorAgent("Executor", mock_llm, mock_stm, mock_ltm)
 
-        with patch("agents.executor_agent.execute_tool", return_value="Error: Division by zero"):
+        with patch(
+            "agents.executor_agent.execute_tool", return_value="Error: Division by zero"
+        ):
             _, tool_events = executor.execute_task_with_tools("compute 1/0")
 
         assert tool_events[0]["status"] == "error"
@@ -215,10 +242,12 @@ class TestExecutorAgent:
             result, tool_events = executor.execute_task_with_tools("infinite tools")
 
         from config.config import MAX_TOOL_CALLS
+
         assert mock_llm.call_with_tools.call_count <= MAX_TOOL_CALLS
 
 
 # ── CriticAgent ───────────────────────────────────────────────────────────────
+
 
 class TestCriticAgent:
     def test_critique_returns_llm_output(self, mock_llm, mock_stm, mock_ltm):
@@ -244,13 +273,16 @@ class TestCriticAgent:
 
 # ── ManagerAgent ──────────────────────────────────────────────────────────────
 
+
 class TestManagerAgent:
     def _make_manager(self, mock_llm, mock_stm, mock_ltm, max_iters=1):
         planner = PlannerAgent("Planner", mock_llm, mock_stm, mock_ltm)
         executor = ExecutorAgent("Executor", mock_llm, mock_stm, mock_ltm)
         critic = CriticAgent("Critic", mock_llm, mock_stm, mock_ltm)
         with patch("agents.manager_agent.MAX_ITERATIONS", max_iters):
-            manager = ManagerAgent(planner, executor, critic, mock_ltm, enable_tools=False)
+            manager = ManagerAgent(
+                planner, executor, critic, mock_ltm, enable_tools=False
+            )
         return manager
 
     def test_run_simple_mode_returns_result(self, mock_llm, mock_stm, mock_ltm):
@@ -300,9 +332,9 @@ class TestManagerAgent:
         """Full agentic mode (MAX_ITERATIONS>=2) must emit step_start, step_result, critique, complete."""
         # Responses: planner plan, executor x1, critic x1
         call_responses = [
-            "1. Do the thing",            # planner create_plan → think()
-            "thing done",                  # executor execute_task → think()
-            "No issues — looks good.",    # critic critique → think()
+            "1. Do the thing",  # planner create_plan → think()
+            "thing done",  # executor execute_task → think()
+            "No issues — looks good.",  # critic critique → think()
         ]
         mock_llm.call.side_effect = call_responses
 
@@ -345,9 +377,12 @@ class TestManagerAgent:
         assert ManagerAgent._is_acceptable("Looks good to me.") is True
 
     def test_is_acceptable_has_critique(self):
-        assert ManagerAgent._is_acceptable(
-            "The answer is missing error handling and edge cases."
-        ) is False
+        assert (
+            ManagerAgent._is_acceptable(
+                "The answer is missing error handling and edge cases."
+            )
+            is False
+        )
 
     def test_is_acceptable_short_critique(self):
         # Less than 30 chars → treated as acceptable (no real issue)

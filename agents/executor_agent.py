@@ -1,4 +1,5 @@
 """Executor agent — runs planned tasks, calling tools when appropriate."""
+
 import json
 import logging
 from typing import Any, List, Dict, Tuple
@@ -89,7 +90,12 @@ class ExecutorAgent(BaseAgent):
         tool_events: List[Dict[str, Any]] = []
 
         for round_num in range(_MAX_TOOL_ROUNDS):
-            logger.debug("Tool round %d/%d for task: %s", round_num + 1, _MAX_TOOL_ROUNDS, task[:60])
+            logger.debug(
+                "Tool round %d/%d for task: %s",
+                round_num + 1,
+                _MAX_TOOL_ROUNDS,
+                task[:60],
+            )
 
             response = self.llm.call_with_tools(messages, TOOL_SCHEMAS)
 
@@ -113,7 +119,7 @@ class ExecutorAgent(BaseAgent):
             ]
             assistant_message: Dict[str, Any] = {
                 "role": "assistant",
-                "content": response["content"],   # may be None — that is valid
+                "content": response["content"],  # may be None — that is valid
                 "tool_calls": tool_calls_for_message,
             }
             messages.append(assistant_message)
@@ -136,7 +142,9 @@ class ExecutorAgent(BaseAgent):
                         "status": status,
                     }
                 )
-                logger.info("Tool '%s' result (%s): %s", tool_name, status, result[:200])
+                logger.info(
+                    "Tool '%s' result (%s): %s", tool_name, status, result[:200]
+                )
 
                 # role="tool" is required by the Groq/OpenAI protocol
                 messages.append(
@@ -148,7 +156,9 @@ class ExecutorAgent(BaseAgent):
                 )
 
         # Exhausted max rounds — ask the LLM to summarise from what it has
-        logger.warning("Tool round limit (%d) reached for task: %s", _MAX_TOOL_ROUNDS, task[:60])
+        logger.warning(
+            "Tool round limit (%d) reached for task: %s", _MAX_TOOL_ROUNDS, task[:60]
+        )
         summary_messages = messages + [
             {
                 "role": "user",
@@ -170,6 +180,7 @@ class ExecutorAgent(BaseAgent):
 # ------------------------------------------------------------------
 # Helpers
 # ------------------------------------------------------------------
+
 
 def _format_memory_section(relevant_memories: List[str]) -> str:
     if not relevant_memories:

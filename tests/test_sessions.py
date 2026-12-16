@@ -1,4 +1,5 @@
 """Tests for session management — no LLM, no embeddings required."""
+
 import pytest
 import time
 from unittest.mock import patch, MagicMock

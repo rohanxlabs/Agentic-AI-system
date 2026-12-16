@@ -3,6 +3,7 @@
 All values are read from environment variables (via .env) so nothing is
 hard-coded.  Sensitive values such as API keys must NEVER be committed.
 """
+
 import os
 from dotenv import load_dotenv
 

@@ -12,6 +12,7 @@ Security model
 * Exceptions are caught and returned as error strings — they never propagate
   to the agent loop as unhandled exceptions.
 """
+
 import logging
 from typing import Any, Dict, List
 
@@ -21,7 +22,7 @@ from tools.web_search import search
 logger = logging.getLogger(__name__)
 
 # Hard limits applied to all tool I/O
-MAX_ARG_LENGTH = 512      # characters — per string argument
+MAX_ARG_LENGTH = 512  # characters — per string argument
 MAX_RESULT_LENGTH = 2000  # characters — per tool result
 
 
@@ -84,6 +85,7 @@ TOOL_SCHEMAS: List[Dict[str, Any]] = [
 
 # ── Per-tool argument validators ──────────────────────────────────────────────
 
+
 def _validate_web_search_args(arguments: Dict[str, Any]) -> str:
     """Return the validated query string or raise ValueError."""
     query = arguments.get("query", "")
@@ -121,6 +123,7 @@ _DISPATCH = {
 
 
 # ── Public entry point ────────────────────────────────────────────────────────
+
 
 def execute_tool(name: str, arguments: Dict[str, Any]) -> str:
     """Execute a tool by name with validated arguments.

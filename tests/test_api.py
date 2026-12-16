@@ -3,6 +3,7 @@
 Uses FastAPI's TestClient with the ManagerAgent fully mocked so these
 tests run fast and free.
 """
+
 import pytest
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
@@ -10,9 +11,11 @@ from fastapi.testclient import TestClient
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+
 def _make_client():
     """Return a TestClient with a fresh import of the app."""
     from api import app
+
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -39,6 +42,7 @@ def _mock_manager_run(results=None, stream_events=None):
 
 # ── Health ────────────────────────────────────────────────────────────────────
 
+
 class TestHealth:
     def test_root_returns_ok(self):
         client = _make_client()
@@ -49,6 +53,7 @@ class TestHealth:
 
 
 # ── /run ──────────────────────────────────────────────────────────────────────
+
 
 class TestRunEndpoint:
     def test_valid_request(self):
@@ -112,10 +117,12 @@ class TestRunEndpoint:
 
 # ── /run/stream ───────────────────────────────────────────────────────────────
 
+
 class TestStreamEndpoint:
     def _collect_events(self, response_text: str):
         """Parse SSE data lines from a response body."""
         import json
+
         events = []
         for line in response_text.splitlines():
             if line.startswith("data: "):
@@ -164,9 +171,11 @@ class TestStreamEndpoint:
 
 # ── /sessions ─────────────────────────────────────────────────────────────────
 
+
 class TestSessionsEndpoints:
     def test_list_sessions_empty(self):
         from api import app
+
         # Use a fresh session store snapshot
         client = TestClient(app, raise_server_exceptions=False)
         resp = client.get("/sessions")
@@ -210,6 +219,7 @@ class TestSessionsEndpoints:
 
 # ── /tools ────────────────────────────────────────────────────────────────────
 
+
 class TestToolsEndpoint:
     def test_tools_returns_list(self):
         client = _make_client()
@@ -237,6 +247,7 @@ class TestToolsEndpoint:
 
 # ── /memory/stats ─────────────────────────────────────────────────────────────
 
+
 class TestMemoryStatsEndpoint:
     def test_memory_stats_returns_expected_shape(self):
         client = _make_client()
@@ -250,6 +261,7 @@ class TestMemoryStatsEndpoint:
 
 
 # ── /metrics ──────────────────────────────────────────────────────────────────
+
 
 class TestMetricsEndpoint:
     def test_metrics_returns_expected_shape(self):

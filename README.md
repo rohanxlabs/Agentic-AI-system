@@ -127,7 +127,9 @@ calculator(expression="(3 + 5) * 2 ** 3")  # → "64"
 
 **Example:**
 ```python
-web_search(query="Python 3.12 release date")  # → "1. Python 3.12 Released\n   October 2023..."
+web_search(
+    query="Python 3.12 release date"
+)  # → "1. Python 3.12 Released\n   October 2023..."
 ```
 
 ---

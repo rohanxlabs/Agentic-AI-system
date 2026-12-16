@@ -2,19 +2,15 @@
 
 import logging
 import sys
+import asyncio
 from pathlib import Path
 
 from rich.console import Console
 from rich.panel import Panel
 
-from llm.groq_llm import GroqLLM
-from memory.short_term import ShortTermMemory
-from memory.long_term import LongTermMemory
-from agents.planner_agent import PlannerAgent
-from agents.executor_agent import ExecutorAgent
-from agents.critic_agent import CriticAgent
-from agents.manager_agent import ManagerAgent
+from agents.manager import AgentManager
 from config.config import LOG_LEVEL, LOG_FILE
+from llm.groq_client import GroqLLMClient
 
 # Setup logging
 log_path = Path(LOG_FILE)
@@ -35,15 +31,7 @@ def main() -> None:
         # Initialize components
         logger.info("Initializing Agentic AI System...")
 
-        llm = GroqLLM()
-        stm = ShortTermMemory()
-        ltm = LongTermMemory()
-
-        planner = PlannerAgent("Planner", llm, stm, ltm)
-        executor = ExecutorAgent("Executor", llm, stm, ltm)
-        critic = CriticAgent("Critic", llm, stm, ltm)
-
-        manager = ManagerAgent(planner, executor, critic, ltm)
+        manager = AgentManager(GroqLLMClient())
 
         # Get user goal
         console.print("\n[bold cyan]Agentic AI System[/bold cyan]", justify="center")
@@ -59,15 +47,13 @@ def main() -> None:
 
         # Run the system
         logger.info(f"Starting system with goal: {goal}")
-        console.print("\n[bold cyan]Running Level-10 Agentic System...[/bold cyan]\n")
+        console.print("\n[bold cyan]Running agent system...[/bold cyan]\n")
 
-        results = manager.run(goal)
+        result = asyncio.run(manager.run(goal))
 
         # Display results
         console.print(Panel("[bold green]FINAL OUTPUT[/bold green]", expand=False))
-        for i, result in enumerate(results, 1):
-            console.print(f"\n[bold yellow]Result {i}:[/bold yellow]")
-            console.print(result)
+        console.print(result.answer or "The agent did not produce an answer.")
 
         logger.info("System completed successfully")
         console.print("\n[bold green]✓ System completed successfully[/bold green]")

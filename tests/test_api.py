@@ -4,8 +4,11 @@ Uses FastAPI's TestClient with the ManagerAgent fully mocked so these
 tests run fast and free.
 """
 
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi.testclient import TestClient
+
+from agents.models import RunResult, RunStatus, Usage
+from llm.base import LLMError
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -19,7 +22,7 @@ def _make_client():
 
 
 def _mock_manager_run(results=None, stream_events=None):
-    """Return a context-manager patch that replaces ManagerAgent.
+    """Return a context-manager patch that replaces the async manager.
 
     * run()          → returns ``results`` (default: ["mocked result"])
     * run_streaming() → yields from ``stream_events``
@@ -27,14 +30,62 @@ def _mock_manager_run(results=None, stream_events=None):
     if results is None:
         results = ["mocked result"]
     if stream_events is None:
+        default_result = RunResult(
+            run_id="run-id",
+            trace_id="trace-id",
+            mode="full",
+            status=RunStatus.SUCCESS,
+            failure_type=None,
+            answer=results[0] if results else None,
+            answerable=True,
+            confidence=0.9,
+            steps=[],
+            usage=Usage(
+                llm_calls=0,
+                tool_calls=0,
+                tokens_in=0,
+                tokens_out=0,
+                cost_usd=None,
+                wall_seconds=0,
+            ),
+        )
         stream_events = [
-            {"type": "step_result", "content": "step done", "agent": "Executor"},
-            {"type": "complete", "result": "mocked result"},
+            {
+                "v": 2,
+                "seq": 0,
+                "type": "run_end",
+                "data": {"result": default_result.model_dump(mode="json")},
+            },
         ]
 
     mock_mgr = MagicMock()
-    mock_mgr.run.return_value = results
-    mock_mgr.run_streaming.return_value = iter(stream_events)
+    mock_mgr.run = AsyncMock(
+        return_value=RunResult(
+            run_id="run-id",
+            trace_id="trace-id",
+            mode="full",
+            status=RunStatus.SUCCESS,
+            failure_type=None,
+            answer=results[0] if results else None,
+            answerable=True,
+            confidence=0.9,
+            steps=[],
+            usage=Usage(
+                llm_calls=0,
+                tool_calls=0,
+                tokens_in=0,
+                tokens_out=0,
+                cost_usd=None,
+                wall_seconds=0,
+            ),
+        )
+    )
+
+    async def stream_events_async():
+        for item in stream_events:
+            yield item
+
+    mock_mgr.run_streaming.return_value = stream_events_async()
 
     return patch("api._build_manager", return_value=mock_mgr)
 
@@ -97,10 +148,8 @@ class TestRunEndpoint:
         assert resp2.json()["session_id"] == sid
 
     def test_llm_error_returns_502(self):
-        from llm.groq_llm import LLMError
-
         mock_mgr = MagicMock()
-        mock_mgr.run.side_effect = LLMError("rate limit")
+        mock_mgr.run = AsyncMock(side_effect=LLMError("rate limit"))
 
         client = _make_client()
         with patch("api._build_manager", return_value=mock_mgr):
@@ -146,21 +195,21 @@ class TestStreamEndpoint:
             resp = client.post("/run/stream", json={"goal": "stream"})
         assert "text/event-stream" in resp.headers.get("content-type", "")
 
-    def test_stream_contains_complete_event(self):
+    def test_stream_contains_run_end_event(self):
         client = _make_client()
         with _mock_manager_run():
             resp = client.post("/run/stream", json={"goal": "stream test"})
         events = self._collect_events(resp.text)
         types = [e.get("type") for e in events]
-        assert "complete" in types
+        assert "run_end" in types
 
-    def test_stream_complete_event_has_session_id(self):
+    def test_stream_run_end_event_has_session_id(self):
         client = _make_client()
         with _mock_manager_run():
             resp = client.post("/run/stream", json={"goal": "stream test"})
         events = self._collect_events(resp.text)
-        complete = next(e for e in events if e.get("type") == "complete")
-        assert "session_id" in complete
+        run_end = next(e for e in events if e.get("type") == "run_end")
+        assert "session_id" in run_end["data"]
 
     def test_stream_empty_goal_rejected(self):
         client = _make_client()

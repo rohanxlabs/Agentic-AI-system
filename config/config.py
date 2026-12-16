@@ -17,15 +17,6 @@ TEMPERATURE: float = float(os.getenv("TEMPERATURE", "0.3"))
 MAX_TOKENS: int = int(os.getenv("MAX_TOKENS", "2048"))
 
 # ── Agent loop ────────────────────────────────────────────────────────────────
-# MAX_ITERATIONS=1 → simple (single LLM call) mode — useful for demos with
-#   tight rate-limit budgets.
-# MAX_ITERATIONS>=2 → full agentic mode: plan → execute → critique → refine.
-MAX_ITERATIONS: int = int(os.getenv("MAX_ITERATIONS", "3"))
-
-# Maximum number of tool-call rounds per executor task.
-# Prevents runaway tool loops.
-MAX_TOOL_CALLS: int = int(os.getenv("MAX_TOOL_CALLS", "5"))
-
 # ── Memory ───────────────────────────────────────────────────────────────────
 SHORT_TERM_MEMORY_SIZE: int = int(os.getenv("SHORT_TERM_MEMORY_SIZE", "10"))
 EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")

@@ -12,11 +12,12 @@ import pytest
         "Wrong. Fix.",
     ],
 )
-@pytest.mark.xfail(strict=True, reason="B3: fixed in M3")
-def test_negative_critique_causes_revision(manager_factory, critique):
+@pytest.mark.asyncio
+async def test_negative_critique_causes_revision(manager_factory, critique):
     manager, llm = manager_factory(plan="1. Step one", critique=critique)
 
-    list(manager.run_streaming("review this result"))
+    async for _event in manager.run_streaming("review this result"):
+        pass
 
     assert any(
         "Improve the result using this critique." in prompt for prompt in llm.prompts

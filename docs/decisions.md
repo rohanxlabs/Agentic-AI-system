@@ -4,7 +4,7 @@
 
 - **Ruff:** Added for linting and formatting, as required by `SPEC.md` §7.
 - **mypy:** Added for the static type check required by `SPEC.md` §7.
-- **Ruff rules:** Enable `B` and `ASYNC`; remove global `E402`/`F401` suppression. Keep observed per-file exceptions for M3/M5 legacy rewrites, the staged ad-hoc checks scheduled for deletion by SPEC §4, and the startup dependency availability probes. Retain `E402` for regression conftest because its imports follow root-path bootstrap. Remove unused imports from maintainable files.
+- **Ruff rules:** Enable `B` and `ASYNC`; remove global `E402`/`F401` suppression. Keep observed per-file exceptions for M3/M5 legacy rewrites and startup dependency availability probes. Retain `E402` for regression conftest because its imports follow root-path bootstrap. Remove unused imports from maintainable files. M3 removed ad-hoc verification scripts after converting their useful checks to tests.
 
 ## M2 — Default model
 

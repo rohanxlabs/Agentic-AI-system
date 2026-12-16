@@ -17,9 +17,6 @@ select = ["E4", "E7", "E9", "F", "B", "ASYNC"]
 "api.py" = ["B008", "B904", "E401", "F401"] # legacy: removed/rewritten in M3/M5
 "agents/manager_agent.py" = ["F401"] # legacy: removed/rewritten in M3/M5
 "session/session_manager.py" = ["F401"] # legacy: removed/rewritten in M3/M5
-# SPEC §4 schedules these ad-hoc probes for deletion when their checks become tests.
-"scripts/_verify_imports.py" = ["E402", "F401"] # ad-hoc staged import smoke checks
-"scripts/_verify_security.py" = ["E402", "F401"] # ad-hoc staged security assertions
 # These imports intentionally verify required modules can be imported at startup.
 "start.py" = ["F401"] # dependency availability probes
 # Imports follow the deliberate repository-root path bootstrap.

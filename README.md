@@ -229,8 +229,7 @@ TEMPERATURE=0.3
 MAX_TOKENS=2048
 
 # Agent Loop
-MAX_ITERATIONS=3       # 1=simple mode, >=2=full agentic mode
-MAX_TOOL_CALLS=5       # Max tool rounds per step
+AGENT_MODE=full        # plain or full
 
 # Memory
 SHORT_TERM_MEMORY_SIZE=10
@@ -242,10 +241,10 @@ API_AUTH_KEY=          # Set a random secret to enable X-API-Key auth
 RATE_LIMIT_PER_MINUTE=20
 ```
 
-### Simple vs Full Mode
+### Plain vs Full Mode
 
-- **`MAX_ITERATIONS=1`** → Simple mode: single LLM call, good for testing with tight rate limits
-- **`MAX_ITERATIONS>=2`** → Full agentic mode: Plan → Execute → Critique → Refine loop
+- **`AGENT_MODE=plain`** runs one executor tool loop without planning or critique.
+- **`AGENT_MODE=full`** runs the Planner → Executor → Critic loop.
 
 ---
 

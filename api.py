@@ -18,17 +18,16 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from agents.critic_agent import CriticAgent
-from agents.executor_agent import ExecutorAgent
-from agents.manager_agent import ManagerAgent
-from agents.planner_agent import PlannerAgent
+from agents.manager import AgentManager
+from agents.models import RunResult, RunStatus
 from config.config import (
     API_AUTH_KEY,
     LOG_FILE,
     LOG_LEVEL,
     RATE_LIMIT_PER_MINUTE,
 )
-from llm.groq_llm import GroqLLM, LLMError
+from llm.base import LLMError
+from llm.groq_client import GroqLLMClient
 from session.session_manager import session_store
 from tools.tool_registry import TOOL_SCHEMAS
 
@@ -134,12 +133,10 @@ class CreateSessionRequest(BaseModel):
 # ── Agent factory ─────────────────────────────────────────────────────────────
 
 
-def _build_manager(stm: Any, ltm: Any, enable_tools: bool) -> ManagerAgent:
-    llm = GroqLLM()
-    planner = PlannerAgent("Planner", llm, stm, ltm)
-    executor = ExecutorAgent("Executor", llm, stm, ltm)
-    critic = CriticAgent("Critic", llm, stm, ltm)
-    return ManagerAgent(planner, executor, critic, ltm, enable_tools=enable_tools)
+def _build_manager(stm: Any, ltm: Any, enable_tools: bool) -> AgentManager:
+    """Construct the async M3 agent manager for the existing session route."""
+    del stm, ltm
+    return AgentManager(GroqLLMClient(), mode=os.getenv("AGENT_MODE", "full"))
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -152,12 +149,12 @@ async def root() -> Dict[str, str]:
 
 @app.post("/run", response_model=RunResponse, tags=["Agent"])
 @limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
-def run_system(
+async def run_system(
     request: Request,
     run_request: RunRequest,
     _: Any = Depends(verify_api_key),
 ) -> RunResponse:
-    """Run the agent synchronously and return all results."""
+    """Run the async agent and return its answer through the current API shape."""
     goal = run_request.goal.strip()
     if not goal:
         raise HTTPException(status_code=400, detail="Goal cannot be empty")
@@ -172,9 +169,20 @@ def run_system(
             session["stm"], session["ltm"], run_request.enable_tools
         )
         logger.info("run  session=%s goal=%r", session_id, goal[:80])
-        results = manager.run(goal)
-        session["status"] = "completed"
+        memories = await _memory_snippets(session, goal)
+        result = await manager.run(
+            goal,
+            allowed_tools=None if run_request.enable_tools else [],
+            memory_snippets=memories,
+        )
+        await _save_accepted_summaries(session, goal, result)
+        session["status"] = (
+            "completed"
+            if result.status in (RunStatus.SUCCESS, RunStatus.PARTIAL)
+            else "error"
+        )
         logger.info("run  completed  session=%s", session_id)
+        results = [result.answer] if result.answer is not None else []
         return RunResponse(results=results, session_id=session_id)
     except LLMError as exc:
         session["status"] = "error"
@@ -220,12 +228,26 @@ async def run_system_stream(
                 session["stm"], session["ltm"], run_request.enable_tools
             )
             logger.info("stream  session=%s goal=%r", session_id, goal[:80])
-            for event in manager.run_streaming(goal):
-                if event.get("type") == "complete":
-                    event = {**event, "session_id": session_id}
-                    session["status"] = "completed"
+            memories = await _memory_snippets(session, goal)
+            async for event in manager.run_streaming(
+                goal,
+                allowed_tools=None if run_request.enable_tools else [],
+                memory_snippets=memories,
+            ):
+                if event.get("type") == "run_end":
+                    run_result = RunResult.model_validate(event["data"]["result"])
+                    await _save_accepted_summaries(session, goal, run_result)
+                    result_status = run_result.status.value
+                    session["status"] = (
+                        "completed"
+                        if result_status in ("success", "partial")
+                        else "error"
+                    )
+                    event = {
+                        **event,
+                        "data": {**event.get("data", {}), "session_id": session_id},
+                    }
                 yield f"data: {json.dumps(event)}\n\n"
-                await asyncio.sleep(0)  # yield to event loop
         except LLMError as exc:
             session["status"] = "error"
             logger.error("LLM error in /run/stream: %s", exc)
@@ -236,6 +258,36 @@ async def run_system_stream(
             yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+async def _memory_snippets(session: dict[str, Any], goal: str) -> list[str]:
+    """Recall context without blocking the event loop; skip unavailable memory."""
+    try:
+        memories = await asyncio.to_thread(session["ltm"].recall_relevant, goal)
+    except Exception:
+        logger.warning("Long-term memory recall failed; continuing without context.")
+        return []
+    return [str(memory) for memory in memories]
+
+
+async def _save_accepted_summaries(
+    session: dict[str, Any], goal: str, result: RunResult
+) -> None:
+    """Persist only Critic-accepted summaries without blocking the event loop."""
+    if result.mode != "full" or result.status is not RunStatus.SUCCESS:
+        return
+    accepted = [
+        step.result_summary
+        for step in result.steps
+        if step.verdict is not None and step.verdict.verdict == "accept"
+    ]
+    if not accepted:
+        return
+    memory = f"Goal: {goal}\n" + "\n".join(accepted)
+    try:
+        await asyncio.to_thread(session["ltm"].save, memory)
+    except Exception:
+        logger.warning("Long-term memory save failed; run result is unchanged.")
 
 
 # ── Sessions ──────────────────────────────────────────────────────────────────

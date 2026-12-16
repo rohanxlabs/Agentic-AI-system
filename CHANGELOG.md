@@ -81,3 +81,13 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 - Disabled uvicorn reload by default outside development and documented the single-tenant capability-ID model in `docs/architecture.md`.
 - Validation: Ruff check and format passed; mypy passed for available directories (`agents tools llm reliability evals`); pytest passed: 216 tests. The prescribed mypy target includes `observability/`, scheduled for M6 and not present yet.
 - Report: [docs/m5-report.md](docs/m5-report.md).
+
+## M6 — Observability and cost
+
+- Added OpenTelemetry run, step, LLM-call, and tool-call spans with token, model, latency, status, error type, retry-attempt, and revision attributes.
+- Added a batched JSONL span exporter under `logs/traces/`; optional OTLP export is enabled only when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured. No collector is needed for local operation.
+- `RunResult.usage` is now derived from exported span totals, including token totals, LLM/tool counts, wall time, and cost when configured. The selected model's pricing remains `null` until the owner supplies prices.
+- `/runs/{id}/trace` now reads and returns exported spans plus a nested span tree. README notes token and cost reporting.
+- Added the owner-approved OpenTelemetry API, SDK, and optional OTLP exporter dependencies with reasons in `docs/decisions.md`.
+- Validation: Ruff check/format, mypy (`agents tools llm reliability observability evals`), and pytest passed: 219 tests. All tracing tests use `ScriptedLLM`; no provider or collector was contacted.
+- Report: [docs/m6-report.md](docs/m6-report.md).

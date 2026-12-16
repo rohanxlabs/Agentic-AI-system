@@ -1,5 +1,11 @@
 # Agentic AI System
 
+## Usage and cost reporting
+
+Each run records LLM and tool spans in `logs/traces/<trace_id>.jsonl` and
+reports token totals from those spans. `config/pricing.json` intentionally has
+no model prices yet; `cost_usd` remains `null` until the owner supplies them.
+
 **A goal-driven autonomous agent system featuring multi-step planning, tool use, reasoning, and iterative refinement.**
 
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)

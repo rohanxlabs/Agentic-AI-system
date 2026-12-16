@@ -27,6 +27,7 @@ from agents.models import RunResult, RunStatus
 from config.settings import load_settings
 from llm.base import LLMError
 from llm.groq_client import GroqLLMClient
+from observability.tracing import build_span_tree, read_trace
 from session.session_manager import session_store
 from session.session_manager import validate_session_id
 from tools.tool_registry import get_tool_schemas
@@ -193,7 +194,16 @@ async def get_run_trace(
     result = _runs.get(run_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Run not found")
-    return {"run_id": run_id, "trace_id": result.trace_id, "spans": []}
+    try:
+        spans = read_trace(result.trace_id)
+    except ValueError:
+        spans = []
+    return {
+        "run_id": run_id,
+        "trace_id": result.trace_id,
+        "spans": spans,
+        "tree": build_span_tree(spans),
+    }
 
 
 def _valid_run_id(value: str) -> bool:

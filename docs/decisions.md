@@ -20,3 +20,8 @@
 - **DuckDuckGo client:** Replace the old `duckduckgo-search` distribution with `ddgs`; [PyPI marks the old project as renamed](https://pypi.org/project/duckduckgo-search/). Use the new `ddgs.DDGS` import for the demo-only live-search tool.
 - **KB ranking:** Add `rank-bm25` for the SPEC-required deterministic BM25 retrieval over the local KB fixture. No embedding model or vector store is introduced.
 - **Tool retry hint:** Add the owner-approved optional `ToolResult.retry_after_s` field so a rate-limited tool can communicate its retry delay. It is valid only with `RATE_LIMITED` and a non-negative value; a hint beyond remaining wall time prevents retry.
+
+## M6 — Observability dependencies
+
+- **OpenTelemetry API and SDK:** Add `opentelemetry-api` and `opentelemetry-sdk` for the SPEC §6.8 span model and custom JSONL span exporter. No collector or exporter service is required. The owner approved these dependencies for M6; the compatible-release pins are aligned at `~=1.46.1`.
+- **OTLP exporter:** Add `opentelemetry-exporter-otlp` so deployments can opt into OTLP export when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured, as allowed by SPEC §6.8. Local JSONL remains the default; the owner approved this optional exporter for M6.

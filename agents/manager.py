@@ -26,6 +26,7 @@ from agents.models import (
 )
 from agents.planner import PlanInvalidError, Planner
 from llm.base import LLMBadResponse, LLMClient, LLMError, LLMResponse, LLMTimeout
+from observability.tracing import TraceSession, mark_failed
 from tools.result import ToolErrorType, ToolResult
 from tools.tool_registry import get_enabled_tool_names, get_tool_spec, execute_tool
 from reliability.breaker import CircuitBreaker
@@ -53,10 +54,12 @@ class _UsageState:
         budget: RunBudget,
         *,
         clock: Callable[[], float],
+        tracing: TraceSession,
     ) -> None:
         self.inner = llm
         self.budget = budget
         self.clock = clock
+        self.tracing = tracing
         self.started_at = clock()
         self.guard = BudgetGuard(
             max_wall_seconds=budget.max_wall_seconds,
@@ -98,21 +101,39 @@ class _UsageState:
         if timeout_s is not None:
             wall_limited = wall_limited and remaining <= timeout_s
             timeout = min(timeout, timeout_s)
-        try:
-            async with asyncio.timeout(timeout):
-                response = await self.inner.complete(
-                    messages, json_mode=json_mode, timeout_s=timeout
-                )
-        except LLMTimeout as exc:
-            if wall_limited or self.remaining_wall() <= 0:
-                raise _BudgetExceeded("wall-time budget exceeded") from exc
-            raise
-        except TimeoutError as exc:
-            if wall_limited or self.remaining_wall() <= 0:
-                raise _BudgetExceeded("wall-time budget exceeded") from exc
-            raise LLMTimeout(f"LLM call exceeded {timeout:g} seconds") from exc
-        self._account(response)
-        return response
+        with self.tracing.span("llm_call", {"llm.operation": "complete"}) as span:
+            try:
+                async with asyncio.timeout(timeout):
+                    response = await self.inner.complete(
+                        messages, json_mode=json_mode, timeout_s=timeout
+                    )
+            except LLMTimeout as exc:
+                mark_failed(span, error_type="timeout")
+                if wall_limited or self.remaining_wall() <= 0:
+                    raise _BudgetExceeded("wall-time budget exceeded") from exc
+                raise
+            except TimeoutError as exc:
+                mark_failed(span, error_type="timeout")
+                if wall_limited or self.remaining_wall() <= 0:
+                    raise _BudgetExceeded("wall-time budget exceeded") from exc
+                raise LLMTimeout(f"LLM call exceeded {timeout:g} seconds") from exc
+            except LLMError as exc:
+                mark_failed(span, error_type=type(exc).__name__)
+                raise
+            except Exception as exc:
+                mark_failed(span, error_type=type(exc).__name__)
+                raise
+            span.set_attributes(
+                {
+                    "model": response.model,
+                    "tokens_in": response.tokens_in,
+                    "tokens_out": response.tokens_out,
+                    "latency_ms": response.latency_ms,
+                    "status": "ok",
+                }
+            )
+            self._account(response)
+            return response
 
     async def complete_with_tools(
         self,
@@ -127,21 +148,41 @@ class _UsageState:
         if timeout_s is not None:
             wall_limited = wall_limited and remaining <= timeout_s
             timeout = min(timeout, timeout_s)
-        try:
-            async with asyncio.timeout(timeout):
-                response = await self.inner.complete_with_tools(
-                    messages, tools, timeout_s=timeout
-                )
-        except LLMTimeout as exc:
-            if wall_limited or self.remaining_wall() <= 0:
-                raise _BudgetExceeded("wall-time budget exceeded") from exc
-            raise
-        except TimeoutError as exc:
-            if wall_limited or self.remaining_wall() <= 0:
-                raise _BudgetExceeded("wall-time budget exceeded") from exc
-            raise LLMTimeout(f"LLM call exceeded {timeout:g} seconds") from exc
-        self._account(response)
-        return response
+        with self.tracing.span(
+            "llm_call", {"llm.operation": "complete_with_tools"}
+        ) as span:
+            try:
+                async with asyncio.timeout(timeout):
+                    response = await self.inner.complete_with_tools(
+                        messages, tools, timeout_s=timeout
+                    )
+            except LLMTimeout as exc:
+                mark_failed(span, error_type="timeout")
+                if wall_limited or self.remaining_wall() <= 0:
+                    raise _BudgetExceeded("wall-time budget exceeded") from exc
+                raise
+            except TimeoutError as exc:
+                mark_failed(span, error_type="timeout")
+                if wall_limited or self.remaining_wall() <= 0:
+                    raise _BudgetExceeded("wall-time budget exceeded") from exc
+                raise LLMTimeout(f"LLM call exceeded {timeout:g} seconds") from exc
+            except LLMError as exc:
+                mark_failed(span, error_type=type(exc).__name__)
+                raise
+            except Exception as exc:
+                mark_failed(span, error_type=type(exc).__name__)
+                raise
+            span.set_attributes(
+                {
+                    "model": response.model,
+                    "tokens_in": response.tokens_in,
+                    "tokens_out": response.tokens_out,
+                    "latency_ms": response.latency_ms,
+                    "status": "ok",
+                }
+            )
+            self._account(response)
+            return response
 
     def _account(self, response: LLMResponse) -> None:
         self.tokens_in += response.tokens_in
@@ -149,13 +190,14 @@ class _UsageState:
         self.guard.account_tokens(response.tokens_in, response.tokens_out)
 
     def usage(self) -> Usage:
+        totals = self.tracing.usage_totals()
         return Usage(
-            llm_calls=self.llm_calls,
-            tool_calls=self.tool_calls,
-            tokens_in=self.tokens_in,
-            tokens_out=self.tokens_out,
-            cost_usd=None,
-            wall_seconds=max(0.0, self.clock() - self.started_at),
+            llm_calls=int(totals["llm_calls"] or 0),
+            tool_calls=int(totals["tool_calls"] or 0),
+            tokens_in=int(totals["tokens_in"] or 0),
+            tokens_out=int(totals["tokens_out"] or 0),
+            cost_usd=totals["cost_usd"],
+            wall_seconds=float(totals["wall_seconds"] or 0.0),
         )
 
 
@@ -213,7 +255,45 @@ class AgentManager:
         allowed_tools: list[str] | None = None,
         memory_snippets: list[str] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Yield sequenced SSE v2 envelopes and finish with a RunResult."""
+        """Yield events from a traced run and finalize span-based Usage."""
+        tracing = TraceSession()
+        final_event: dict[str, Any] | None = None
+        with tracing.start_run() as run_span:
+            async for current in self._run_streaming_impl(
+                goal,
+                allowed_tools=allowed_tools,
+                memory_snippets=memory_snippets,
+                tracing=tracing,
+            ):
+                if current["type"] == "run_end":
+                    final_event = current
+                    result_data = current["data"]["result"]
+                    run_span.set_attribute("run.id", result_data["run_id"])
+                    run_span.set_attribute("run.status", result_data["status"])
+                    if result_data["failure_type"]:
+                        run_span.set_attribute(
+                            "failure_type", result_data["failure_type"]
+                        )
+                    continue
+                yield current
+        if final_event is None:
+            raise RuntimeError("agent event stream ended without run_end")
+        result_data = dict(final_event["data"]["result"])
+        result_data["trace_id"] = tracing.trace_id
+        result_data["usage"] = tracing.usage_totals()
+        result = RunResult.model_validate(result_data)
+        final_event["data"]["result"] = result.model_dump(mode="json")
+        yield final_event
+
+    async def _run_streaming_impl(
+        self,
+        goal: str,
+        *,
+        allowed_tools: list[str] | None,
+        memory_snippets: list[str] | None,
+        tracing: TraceSession,
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Run the state machine inside the outer trace context."""
         active_budget = self.budget
         if not self.reliability:
             active_budget = RunBudget(
@@ -223,7 +303,7 @@ class AgentManager:
                 max_total_tokens=1_000_000,
                 max_revisions_per_step=self.budget.max_revisions_per_step,
             )
-        state = _UsageState(self.llm, active_budget, clock=self.clock)
+        state = _UsageState(self.llm, active_budget, clock=self.clock, tracing=tracing)
         self.injection_suspected = 0
         llm = state
         permitted_tools = (
@@ -239,9 +319,11 @@ class AgentManager:
         critic = Critic(llm)
         breaker = CircuitBreaker(clock=self.clock)
         loop_detector = LoopDetector()
-        executor = Executor(llm, self._run_tool(state, breaker, loop_detector))
+        executor = Executor(llm, self._run_tool(state, breaker, loop_detector, tracing))
         run_id = str(uuid4())
-        trace_id = str(uuid4())
+        trace_id = tracing.trace_id
+        if tracing.root_span is not None:
+            tracing.root_span.set_attribute("run.id", run_id)
         sequence = 0
         steps: list[StepRecord] = []
         prior_results: dict[str, str] = {}
@@ -269,13 +351,14 @@ class AgentManager:
         try:
             if self.mode == "plain":
                 tools = sorted(permitted_tools)
-                outcome = await executor.execute_step(
-                    goal=goal,
-                    step=goal,
-                    prior_results={},
-                    memory_snippets=memory_snippets,
-                    allowed_tools=tools,
-                )
+                with tracing.span("step", {"step.id": "s1", "step.description": goal}):
+                    outcome = await executor.execute_step(
+                        goal=goal,
+                        step=goal,
+                        prior_results={},
+                        memory_snippets=memory_snippets,
+                        allowed_tools=tools,
+                    )
                 for tool_record in outcome.tool_calls:
                     yield event(
                         "tool_call",
@@ -320,13 +403,23 @@ class AgentManager:
                     verdict: Verdict | None = None
                     critique_issues: list[str] = []
                     while True:
-                        outcome = await executor.execute_step(
-                            goal=goal,
-                            step=_step_prompt(plan_step.description, critique_issues),
-                            prior_results=dependencies,
-                            memory_snippets=memory_snippets,
-                            allowed_tools=plan_step.allowed_tools,
-                        )
+                        with tracing.span(
+                            "step",
+                            {
+                                "step.id": plan_step.id,
+                                "step.description": plan_step.description,
+                                "step.revision": revisions,
+                            },
+                        ):
+                            outcome = await executor.execute_step(
+                                goal=goal,
+                                step=_step_prompt(
+                                    plan_step.description, critique_issues
+                                ),
+                                prior_results=dependencies,
+                                memory_snippets=memory_snippets,
+                                allowed_tools=plan_step.allowed_tools,
+                            )
                         all_tool_calls.extend(outcome.tool_calls)
                         for tool_record in outcome.tool_calls:
                             yield event(
@@ -492,11 +585,37 @@ class AgentManager:
         state: _UsageState,
         breaker: CircuitBreaker,
         loop_detector: LoopDetector,
+        tracing: TraceSession,
     ) -> ToolRunner:
         async def run_tool(
             name: str, arguments: dict[str, Any] | None, allowed: bool
         ) -> ToolResult:
             state._before_call(tool=True)
+            with tracing.span("tool_call", {"tool.name": name}) as span:
+                try:
+                    result = await execute_tool_call(name, arguments, allowed)
+                except Exception as exc:
+                    mark_failed(span, error_type=type(exc).__name__)
+                    raise
+                span.set_attributes(
+                    {
+                        "status": "ok" if result.ok else "error",
+                        "attempts": result.attempts,
+                        "latency_ms": result.latency_ms,
+                    }
+                )
+                if not result.ok:
+                    error_type = (
+                        result.error_type.value
+                        if result.error_type is not None
+                        else "internal"
+                    )
+                    mark_failed(span, error_type=error_type)
+                return result
+
+        async def execute_tool_call(
+            name: str, arguments: dict[str, Any] | None, allowed: bool
+        ) -> ToolResult:
             if not allowed:
                 return ToolResult(
                     ok=False,

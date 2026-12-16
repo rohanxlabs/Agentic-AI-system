@@ -57,3 +57,17 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 
 - B5–B8 remain expected failures for later milestones. Actual tool implementations have not yet migrated to return `ToolResult` directly.
 - The repository has no `reliability/`, `observability/`, or `evals/` directories yet, so the check script only includes existing mypy targets.
+
+## M4 — Tools and reliability layer
+
+- Migrated calculator, SQL, KB, and demo-only web search tools plus registry dispatch to typed `ToolResult`; B6 now passes.
+- Hardened calculator limits and non-finite handling; added read-only SQLite queries and deterministic 430-row/10-document fixtures with BM25 retrieval.
+- Added switchable retry, per-tool circuit breaker, repeated-call detector, and shared budget guard. `ToolResult.retry_after_s` is owner-approved and validated; retries expose their attempts.
+- Replaced renamed `duckduckgo-search` with `ddgs`; live search requires `WEB_SEARCH_ENABLED=true` and remains disabled in test/eval/CI environments.
+- Validation: Ruff check/format, mypy on existing targets, and pytest passed: 202 passed, 6 xfailed. Tests used only local fixtures and stubs; no live provider or web calls.
+- Report: [docs/m4-report.md](docs/m4-report.md).
+
+### Known gaps
+
+- B5, B7, and B8 remain for M5. `observability/` is not present yet and remains M6 scope.
+- The reliability layer cannot detect well-formed but incorrect tool answers; M8 fault injection will measure that limitation.

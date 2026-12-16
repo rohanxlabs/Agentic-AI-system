@@ -3,9 +3,10 @@
 import os
 import logging
 import time
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, cast
 
 from groq import Groq
+from groq.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 from dotenv import load_dotenv
 
 from config.config import MODEL_NAME, RETRY_ATTEMPTS, API_TIMEOUT
@@ -139,8 +140,8 @@ class GroqLLM:
         try:
             response = self.client.chat.completions.create(
                 model=MODEL_NAME,
-                messages=messages,
-                tools=tools,
+                messages=cast(List[ChatCompletionMessageParam], messages),
+                tools=cast(List[ChatCompletionToolParam], tools),
                 tool_choice="auto",
                 temperature=temperature,
                 max_tokens=max_tokens,

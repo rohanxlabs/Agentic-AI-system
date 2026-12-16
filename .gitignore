@@ -206,9 +206,17 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Project runtime logs and memory
-logs/*.json
-logs/*.log
+# Project runtime data
+logs/
+.env
+*.broken
+evals/results/tmp/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
 # Frontend (Next.js)
 frontend/node_modules/

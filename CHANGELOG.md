@@ -41,5 +41,5 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 
 ### Known gaps
 
-- Existing lint exceptions remain only for observed findings in legacy files scheduled for M3/M5 cleanup; the regression conftest retains `E402` for its root-path bootstrap.
+- Existing lint exceptions cover observed findings in M3/M5 rewrite targets, ad-hoc probes SPEC §4 schedules for deletion, startup dependency availability probes, and the regression conftest root-path bootstrap.
 - Cassette replay returns the same result for a matching request and does not measure real model behavior; real experiments still require live owner-run evaluations.

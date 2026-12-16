@@ -12,14 +12,15 @@ line-length = 88
 select = ["E4", "E7", "E9", "F", "B", "ASYNC"]
 
 [tool.ruff.lint.per-file-ignores]
-# Legacy modules are scheduled for the named milestone rewrites.
+# Legacy files scheduled for M3/M5 rewrites keep only observed lint exceptions.
 "api.py" = ["B008", "B904", "E401", "F401"] # legacy: removed/rewritten in M3/M5
 "agents/manager_agent.py" = ["F401"] # legacy: removed/rewritten in M3/M5
-"config/config.py" = ["E402"] # legacy: removed/rewritten in M3/M5
 "session/session_manager.py" = ["F401"] # legacy: removed/rewritten in M3/M5
-"scripts/_verify_imports.py" = ["E402", "F401"] # legacy: removed/rewritten in M3/M5
-"scripts/_verify_security.py" = ["E402", "F401"] # legacy: removed/rewritten in M3/M5
-"start.py" = ["F401"] # legacy: removed/rewritten in M3/M5
+# SPEC §4 schedules these ad-hoc probes for deletion when their checks become tests.
+"scripts/_verify_imports.py" = ["E402", "F401"] # ad-hoc staged import smoke checks
+"scripts/_verify_security.py" = ["E402", "F401"] # ad-hoc staged security assertions
+# These imports intentionally verify required modules can be imported at startup.
+"start.py" = ["F401"] # dependency availability probes
 # Imports follow the deliberate repository-root path bootstrap.
 "tests/regression/conftest.py" = ["E402"]
 

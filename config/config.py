@@ -5,6 +5,7 @@ hard-coded.  Sensitive values such as API keys must NEVER be committed.
 """
 
 import os
+import sys as _sys
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -48,8 +49,6 @@ RATE_LIMIT_PER_MINUTE: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "10"))
 # ── Start-up warnings ────────────────────────────────────────────────────────
 # Use print() here because logging may not be configured yet when config.py
 # is first imported.
-import sys as _sys
-
 if not GROQ_API_KEY:
     print(
         "Warning: GROQ_API_KEY is not set — LLM calls will fail.",

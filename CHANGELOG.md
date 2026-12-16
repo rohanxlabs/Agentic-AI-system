@@ -43,3 +43,17 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 
 - Existing lint exceptions cover observed findings in M3/M5 rewrite targets, ad-hoc probes SPEC §4 schedules for deletion, startup dependency availability probes, and the regression conftest root-path bootstrap.
 - Cassette replay returns the same result for a matching request and does not measure real model behavior; real experiments still require live owner-run evaluations.
+
+## M3 — Async agent loop (GATE-2)
+
+- Added typed Pydantic run, plan, verdict, step, usage, and tool result contracts; added async Planner, Executor, Critic, and AgentManager roles.
+- Added bounded full and plain modes, single repair paths, independent run budgets, ordered SSE v2 events, and `run()` through the streaming path.
+- Migrated API and CLI callers to the async manager, removed legacy agent modules and the sync Groq client, and activated B1–B4 regression checks.
+- Added the `ToolResult` boundary before M4 tool migrations. Existing tools still use their old result form internally and are adapted at this boundary.
+- `ruff check .`, `ruff format --check .`, mypy on existing target directories, and `pytest -q` passed: 160 passed, 8 xfailed. No provider or web calls were made.
+- GATE-2 report: [docs/m3-gate-report.md](docs/m3-gate-report.md).
+
+### Known gaps
+
+- B5–B8 remain expected failures for later milestones. Actual tool implementations have not yet migrated to return `ToolResult` directly.
+- The repository has no `reliability/`, `observability/`, or `evals/` directories yet, so the check script only includes existing mypy targets.

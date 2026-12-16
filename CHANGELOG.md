@@ -15,3 +15,9 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 ### Known gaps
 
 - The working checkout is `main` per owner direction. An unused `v2-rebuild` branch was created before that direction and remains at the baseline commit.
+
+## M1 — Failing regression tests (GATE-1)
+
+- Added strict expected-failure regression tests for B1–B8 under `tests/regression/`, using deterministic LLM and tool-edge stubs without provider or web calls.
+- Verified all 15 cases xfail against the baseline implementation. The suite still passes its existing 122 tests.
+- Defects remain unfixed by design; the owner review is the M1 hard stop.

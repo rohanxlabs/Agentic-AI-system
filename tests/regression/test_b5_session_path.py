@@ -1,10 +1,8 @@
 """B5 repro: an untrusted session ID must not write outside the session store."""
 
-import pytest
 from fastapi.testclient import TestClient
 
 
-@pytest.mark.xfail(strict=True, reason="B5: fixed in M5")
 def test_path_traversal_session_id_is_rejected_without_external_file(
     monkeypatch, tmp_path
 ):

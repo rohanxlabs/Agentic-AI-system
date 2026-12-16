@@ -6,10 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
-
-@pytest.mark.xfail(strict=True, reason="B7: fixed in M5")
 def test_example_auth_key_is_empty():
     example = Path(__file__).resolve().parents[2] / ".env.example"
     key_line = next(
@@ -21,7 +18,6 @@ def test_example_auth_key_is_empty():
     assert key_line.partition("=")[2].strip() == ""
 
 
-@pytest.mark.xfail(strict=True, reason="B7: fixed in M5")
 def test_production_import_refuses_to_start_without_auth_key(tmp_path):
     repo_root = Path(__file__).resolve().parents[2]
     environment = os.environ.copy()
@@ -45,7 +41,6 @@ def test_production_import_refuses_to_start_without_auth_key(tmp_path):
     assert result.returncode != 0
 
 
-@pytest.mark.xfail(strict=True, reason="B7: fixed in M5")
 def test_api_key_comparison_uses_constant_time_helper():
     import api
 

@@ -71,3 +71,13 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 
 - B5, B7, and B8 remain for M5. `observability/` is not present yet and remains M6 scope.
 - The reliability layer cannot detect well-formed but incorrect tool answers; M8 fault injection will measure that limitation.
+
+## M5 — API, security, sessions, memory
+
+- Migrated `/run` to return the canonical `RunResult`; added bounded in-process run lookup and trace routes, `/ready`, SSE session headers, and per-session run exclusion with HTTP 409.
+- Added opaque error IDs and generic HTTP/validation/unhandled error bodies, constant-time API key comparison, opt-in trusted proxy IP handling, status-class request metrics, and removed synthetic `/agents/status` output.
+- Validated session capabilities and contained resolved memory paths; session deletion removes its memory file. Added startup and periodic LTM TTL cleanup.
+- Added optional bounded LTM with cosine thresholding, FIFO eviction, atomic replacement writes, and development/production defaults. Production refuses an empty or placeholder key; `.env.example` leaves it empty.
+- Disabled uvicorn reload by default outside development and documented the single-tenant capability-ID model in `docs/architecture.md`.
+- Validation: Ruff check and format passed; mypy passed for available directories (`agents tools llm reliability evals`); pytest passed: 216 tests. The prescribed mypy target includes `observability/`, scheduled for M6 and not present yet.
+- Report: [docs/m5-report.md](docs/m5-report.md).

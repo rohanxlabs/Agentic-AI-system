@@ -1,138 +1,157 @@
-"""Session management — creates and tracks isolated per-session memory."""
+"""Session registry with validated IDs and bounded long-term-memory files."""
 
-import uuid
-import time
+import asyncio
 import logging
-from pathlib import Path
-from typing import Dict, Any, Optional, List, Tuple
+import re
+import time
+import uuid
 from datetime import datetime
+from pathlib import Path
+from typing import Any
 
-from memory.short_term import ShortTermMemory
+from config.settings import load_settings
 from memory.long_term import LongTermMemory
-from config.config import MEMORY_FILE
+from memory.short_term import ShortTermMemory
 
 logger = logging.getLogger(__name__)
-
-# Base directory for per-session LTM files.
-# Each session gets its own JSON file: logs/sessions/<session_id>.json
+SESSION_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _SESSION_LTM_DIR = Path("logs/sessions")
 
 
+def validate_session_id(session_id: str) -> str:
+    """Validate a session capability before using it in a path or lookup."""
+    if not isinstance(session_id, str) or not SESSION_ID_PATTERN.fullmatch(session_id):
+        raise ValueError("invalid session id")
+    return session_id
+
+
+def session_file_path(session_id: str, base_dir: Path | None = None) -> Path:
+    """Build a contained LTM path after validating the external identifier."""
+    validate_session_id(session_id)
+    base = (base_dir or _SESSION_LTM_DIR).resolve()
+    candidate = (base / f"{session_id}.json").resolve()
+    if not candidate.is_relative_to(base):
+        raise ValueError("session path escapes the session directory")
+    return candidate
+
+
 class SessionStore:
-    """In-memory registry of active sessions.
+    """In-memory session data plus one optional, isolated LTM file per session."""
 
-    Each session has:
-    * An isolated ``ShortTermMemory`` buffer.
-    * An isolated ``LongTermMemory`` backed by its own JSON file under
-      ``logs/sessions/<session_id>.json``.
-
-    This prevents cross-session memory leakage that existed when all
-    sessions shared a single LTM instance.
-    """
-
-    def __init__(self) -> None:
-        self._sessions: Dict[str, Dict[str, Any]] = {}
-        _SESSION_LTM_DIR.mkdir(parents=True, exist_ok=True)
-
-    # ── Core operations ───────────────────────────────────────────────────────
+    def __init__(
+        self,
+        *,
+        enable_ltm: bool | None = None,
+        session_dir: Path | None = None,
+        ltm_entry_cap: int | None = None,
+        ltm_similarity_threshold: float | None = None,
+    ) -> None:
+        settings = load_settings()
+        self.enable_ltm = settings.enable_ltm if enable_ltm is None else enable_ltm
+        self.session_dir = (session_dir or _SESSION_LTM_DIR).resolve()
+        self.session_dir.mkdir(parents=True, exist_ok=True)
+        self.ltm_entry_cap = ltm_entry_cap or settings.ltm_entry_cap
+        self.ltm_similarity_threshold = (
+            settings.ltm_similarity_threshold
+            if ltm_similarity_threshold is None
+            else ltm_similarity_threshold
+        )
+        self._sessions: dict[str, dict[str, Any]] = {}
 
     def get_or_create(
-        self,
-        session_id: Optional[str] = None,
-        goal: Optional[str] = None,
-    ) -> Tuple[str, Dict[str, Any]]:
-        """Return an existing session or create a new one.
-
-        Args:
-            session_id: Reuse this ID if it already exists; generate a new
-                        UUID if ``None``.
-            goal:       Optional label for the session goal (stored on
-                        creation only — not overwritten on reuse).
-
-        Returns:
-            ``(session_id, session_data)`` where ``session_data`` has keys
-            ``stm``, ``ltm``, ``created_at``, ``last_used``, ``goal``,
-            ``status``.
-        """
+        self, session_id: str | None = None, goal: str | None = None
+    ) -> tuple[str, dict[str, Any]]:
         if session_id is None:
             session_id = str(uuid.uuid4())
-
+        validate_session_id(session_id)
         if session_id in self._sessions:
             session = self._sessions[session_id]
             session["last_used"] = time.time()
-            logger.debug("Reusing session: %s", session_id)
             return session_id, session
 
-        # New session — give it its own LTM file
-        ltm_path = _SESSION_LTM_DIR / f"{session_id}.json"
+        ltm_path = session_file_path(session_id, self.session_dir)
         now = time.time()
-        session: Dict[str, Any] = {
+        session = {
             "stm": ShortTermMemory(),
-            "ltm": LongTermMemory(storage_file=str(ltm_path)),
+            "ltm": LongTermMemory(
+                storage_file=str(ltm_path),
+                enabled=self.enable_ltm,
+                entry_cap=self.ltm_entry_cap,
+                similarity_threshold=self.ltm_similarity_threshold,
+            ),
+            "lock": asyncio.Lock(),
             "created_at": now,
             "last_used": now,
             "goal": goal,
             "status": "idle",
         }
         self._sessions[session_id] = session
-        logger.info("Created new session: %s (ltm=%s)", session_id, ltm_path)
+        logger.info("Created session: %s", session_id)
         return session_id, session
 
-    def get_session(self, session_id: str) -> Optional[Dict[str, Any]]:
-        """Return session data by ID, or ``None`` if not found."""
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
+        validate_session_id(session_id)
         return self._sessions.get(session_id)
 
-    def list_sessions(self) -> List[Dict[str, Any]]:
-        """Return summary metadata for all active sessions, newest-first."""
-        summaries = []
-        for sid, data in self._sessions.items():
-            summaries.append(
-                {
-                    "id": sid,
-                    "created_at": datetime.fromtimestamp(
-                        data["created_at"]
-                    ).isoformat(),
-                    "last_used": datetime.fromtimestamp(data["last_used"]).isoformat(),
-                    "goal": data.get("goal"),
-                    "status": data.get("status", "idle"),
-                }
-            )
-        summaries.sort(key=lambda s: s["last_used"], reverse=True)
+    def list_sessions(self) -> list[dict[str, Any]]:
+        summaries = [
+            {
+                "id": session_id,
+                "created_at": datetime.fromtimestamp(data["created_at"]).isoformat(),
+                "last_used": datetime.fromtimestamp(data["last_used"]).isoformat(),
+                "goal": data.get("goal"),
+                "status": data.get("status", "idle"),
+            }
+            for session_id, data in self._sessions.items()
+        ]
+        summaries.sort(key=lambda item: item["last_used"], reverse=True)
         return summaries
 
     def delete_session(self, session_id: str) -> bool:
-        """Remove a session from the store.
-
-        Does NOT delete the LTM file — history is preserved on disk.
-
-        Returns:
-            ``True`` if the session existed and was removed.
-        """
-        if session_id not in self._sessions:
+        validate_session_id(session_id)
+        session = self._sessions.get(session_id)
+        if session is None:
             return False
+        if session["lock"].locked():
+            raise RuntimeError("session is busy")
         del self._sessions[session_id]
-        logger.info("Deleted session: %s", session_id)
+        path = session_file_path(session_id, self.session_dir)
+        path.unlink(missing_ok=True)
+        logger.info("Deleted session and its LTM file: %s", session_id)
         return True
 
     def cleanup_stale(self, max_age_seconds: int = 3600) -> int:
-        """Remove sessions idle for longer than *max_age_seconds*.
-
-        Returns:
-            Number of sessions removed.
-        """
         cutoff = time.time() - max_age_seconds
         stale = [
-            sid for sid, data in self._sessions.items() if data["last_used"] < cutoff
+            session_id
+            for session_id, data in self._sessions.items()
+            if data["last_used"] < cutoff and not data["lock"].locked()
         ]
-        for sid in stale:
-            del self._sessions[sid]
-            logger.info("Cleaned up stale session: %s", sid)
+        for session_id in stale:
+            del self._sessions[session_id]
         return len(stale)
 
+    def cleanup_expired_files(
+        self, *, ttl_seconds: int = 7 * 24 * 60 * 60, now: float | None = None
+    ) -> int:
+        """Delete LTM files older than the configured retention period."""
+        cutoff = (time.time() if now is None else now) - ttl_seconds
+        removed = 0
+        for path in self.session_dir.glob("*.json"):
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+                    removed += 1
+            except FileNotFoundError:
+                continue
+            except OSError:
+                logger.warning(
+                    "Could not clean expired session memory file", exc_info=True
+                )
+        return removed
+
     def get_session_count(self) -> int:
-        """Return the number of currently active (in-memory) sessions."""
         return len(self._sessions)
 
 
-# Module-level singleton — shared across all request handlers
 session_store = SessionStore()

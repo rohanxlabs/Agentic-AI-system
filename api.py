@@ -1,57 +1,62 @@
 """FastAPI application for the Agentic AI System."""
 
 import asyncio
+import hmac
 import json
 import logging
 import os
 import time
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+from fastapi.exceptions import RequestValidationError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from agents.manager import AgentManager
 from agents.models import RunResult, RunStatus
-from config.config import (
-    API_AUTH_KEY,
-    LOG_FILE,
-    LOG_LEVEL,
-    RATE_LIMIT_PER_MINUTE,
-)
+from config.settings import load_settings
 from llm.base import LLMError
 from llm.groq_client import GroqLLMClient
 from session.session_manager import session_store
+from session.session_manager import validate_session_id
 from tools.tool_registry import get_tool_schemas
 
-# ── Logging ───────────────────────────────────────────────────────────────────
-log_path = Path(LOG_FILE)
-log_path.parent.mkdir(parents=True, exist_ok=True)
-
-logging.basicConfig(
-    level=LOG_LEVEL,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[
-        logging.FileHandler(log_path),
-        logging.StreamHandler(),
-    ],
-)
+# ---
+settings = load_settings()
 logger = logging.getLogger(__name__)
 
-# ── Rate limiter ──────────────────────────────────────────────────────────────
-limiter = Limiter(key_func=get_remote_address)
+
+# ---
+def _client_address(request: Request) -> str:
+    if settings.trust_proxy:
+        forwarded = request.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+        if forwarded:
+            return forwarded
+    return get_remote_address(request)
+
+
+limiter = Limiter(key_func=_client_address)
+_runs: OrderedDict[str, RunResult] = OrderedDict()
+_RUN_CACHE_SIZE = 200
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.start_time = time.time()
+    await asyncio.to_thread(
+        session_store.cleanup_expired_files,
+        ttl_seconds=settings.ltm_ttl_days * 24 * 60 * 60,
+    )
     cleanup_task = asyncio.create_task(_cleanup_loop())
     logger.info("Agentic AI System API started.")
     yield
@@ -66,45 +71,50 @@ app = FastAPI(
     title="Agentic AI System API",
     version="1.0.0",
     description=(
-        "A goal-driven agentic AI system: Plan → Execute (with tools) → "
-        "Critique → Refine, with session-isolated memory."
+        "A goal-driven agentic AI system: Plan -> Execute (with tools) -> "
+        "Critique -> Refine, with session-isolated memory."
     ),
     lifespan=lifespan,
 )
 application = app  # ASGI alias for hosting compatibility
 
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-_CORS_ORIGINS = [
-    o.strip()
-    for o in os.getenv(
-        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
-    ).split(",")
-    if o.strip()
-]
+
+async def rate_limit_error_handler(
+    request: Request, exc: RateLimitExceeded
+) -> JSONResponse:
+    del request, exc
+    return JSONResponse(
+        status_code=429,
+        content={"error": "Rate limit exceeded", "error_id": str(uuid4())},
+    )
+
+
+app.add_exception_handler(RateLimitExceeded, rate_limit_error_handler)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_CORS_ORIGINS,
+    allow_origins=list(settings.cors_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
-# ── Auth dependency ───────────────────────────────────────────────────────────
+# ---
 
 
 async def verify_api_key(request: Request) -> None:
     """Verify X-API-Key header when API_AUTH_KEY is configured."""
-    if not API_AUTH_KEY:
+    if not settings.api_auth_key:
         return
     api_key = request.headers.get("X-API-Key", "")
-    if api_key != API_AUTH_KEY:
+    if not hmac.compare_digest(api_key, settings.api_auth_key):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
-# ── Request / Response models ─────────────────────────────────────────────────
+# ---
 
 
 class RunRequest(BaseModel):
@@ -112,10 +122,12 @@ class RunRequest(BaseModel):
     session_id: Optional[str] = None
     enable_tools: bool = True
 
-
-class RunResponse(BaseModel):
-    results: List[str]
-    session_id: str
+    @field_validator("session_id")
+    @classmethod
+    def validate_session(cls, value: str | None) -> str | None:
+        if value is not None:
+            validate_session_id(value)
+        return value
 
 
 class SessionData(BaseModel):
@@ -130,16 +142,16 @@ class CreateSessionRequest(BaseModel):
     goal: Optional[str] = None
 
 
-# ── Agent factory ─────────────────────────────────────────────────────────────
+# ---
 
 
 def _build_manager(stm: Any, ltm: Any, enable_tools: bool) -> AgentManager:
     """Construct the async M3 agent manager for the existing session route."""
     del stm, ltm
-    return AgentManager(GroqLLMClient(), mode=os.getenv("AGENT_MODE", "full"))
+    return AgentManager(GroqLLMClient())
 
 
-# ── Endpoints ─────────────────────────────────────────────────────────────────
+# ---
 
 
 @app.get("/", tags=["Health"])
@@ -147,21 +159,70 @@ async def root() -> Dict[str, str]:
     return {"message": "Agentic AI System API", "status": "OK"}
 
 
-@app.post("/run", response_model=RunResponse, tags=["Agent"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@app.get("/ready", tags=["Health"])
+async def ready() -> JSONResponse:
+    ready_state = settings.valid
+    return JSONResponse(
+        status_code=200 if ready_state else 503, content={"ready": ready_state}
+    )
+
+
+def _remember_run(result: RunResult) -> None:
+    _runs[result.run_id] = result
+    _runs.move_to_end(result.run_id)
+    while len(_runs) > _RUN_CACHE_SIZE:
+        _runs.popitem(last=False)
+
+
+@app.get("/runs/{run_id}", tags=["Runs"])
+async def get_run(run_id: str, _: Any = Depends(verify_api_key)) -> RunResult:
+    if not _valid_run_id(run_id):
+        raise HTTPException(status_code=422, detail="Invalid run id")
+    result = _runs.get(run_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return result
+
+
+@app.get("/runs/{run_id}/trace", tags=["Runs"])
+async def get_run_trace(
+    run_id: str, _: Any = Depends(verify_api_key)
+) -> Dict[str, Any]:
+    if not _valid_run_id(run_id):
+        raise HTTPException(status_code=422, detail="Invalid run id")
+    result = _runs.get(run_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Run not found")
+    return {"run_id": run_id, "trace_id": result.trace_id, "spans": []}
+
+
+def _valid_run_id(value: str) -> bool:
+    return 8 <= len(value) <= 64 and value.replace("-", "").replace("_", "").isalnum()
+
+
+@app.post("/run", response_model=RunResult, tags=["Agent"])
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def run_system(
     request: Request,
     run_request: RunRequest,
     _: Any = Depends(verify_api_key),
-) -> RunResponse:
-    """Run the async agent and return its answer through the current API shape."""
+) -> RunResult:
+    """Run the async agent and return the canonical run contract."""
     goal = run_request.goal.strip()
     if not goal:
         raise HTTPException(status_code=400, detail="Goal cannot be empty")
     if len(goal) > 2000:
         raise HTTPException(status_code=400, detail="Goal exceeds 2000 character limit")
 
-    session_id, session = session_store.get_or_create(run_request.session_id, goal=goal)
+    try:
+        session_id, session = session_store.get_or_create(
+            run_request.session_id, goal=goal
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid session id") from exc
+    if session["lock"].locked():
+        raise HTTPException(status_code=409, detail="Session already has an active run")
+    await session["lock"].acquire()
     session["status"] = "running"
 
     try:
@@ -176,26 +237,33 @@ async def run_system(
             memory_snippets=memories,
         )
         await _save_accepted_summaries(session, goal, result)
+        _remember_run(result)
         session["status"] = (
             "completed"
             if result.status in (RunStatus.SUCCESS, RunStatus.PARTIAL)
             else "error"
         )
         logger.info("run  completed  session=%s", session_id)
-        results = [result.answer] if result.answer is not None else []
-        return RunResponse(results=results, session_id=session_id)
+        return JSONResponse(
+            content=result.model_dump(mode="json"),
+            headers={"X-Session-ID": session_id},
+        )
     except LLMError as exc:
         session["status"] = "error"
         logger.error("LLM error in /run: %s", exc)
-        raise HTTPException(status_code=502, detail=f"LLM error: {exc}")
+        raise HTTPException(status_code=502, detail="Agent provider error") from exc
     except Exception as exc:
         session["status"] = "error"
         logger.exception("Unexpected error in /run")
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail="Agent run failed") from exc
+    finally:
+        if session.get("status") == "running":
+            session["status"] = "idle"
+        session["lock"].release()
 
 
 @app.post("/run/stream", tags=["Agent"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def run_system_stream(
     request: Request,
     run_request: RunRequest,
@@ -205,13 +273,13 @@ async def run_system_stream(
 
     Event types:
 
-    * ``plan``       – Planner produced or revised a plan.
-    * ``step_start`` – About to execute a step.
-    * ``tool_call``  – A tool was invoked (name / input / output / status).
-    * ``step_result``– Step execution finished.
-    * ``critique``   – Critic evaluated a step result.
-    * ``complete``   – Final answer ready (also carries ``session_id``).
-    * ``error``      – Something went wrong.
+    * ``plan``       - Planner produced or revised a plan.
+    * ``step_start`` - About to execute a step.
+    * ``tool_call``  - A tool was invoked (name / input / output / status).
+    * ``step_result``- Step execution finished.
+    * ``critique``   - Critic evaluated a step result.
+    * ``complete``   - Final answer ready (also carries ``session_id``).
+    * ``error``      - Something went wrong.
     """
     goal = run_request.goal.strip()
     if not goal:
@@ -220,6 +288,9 @@ async def run_system_stream(
         raise HTTPException(status_code=400, detail="Goal exceeds 2000 character limit")
 
     session_id, session = session_store.get_or_create(run_request.session_id, goal=goal)
+    if session["lock"].locked():
+        raise HTTPException(status_code=409, detail="Session already has an active run")
+    await session["lock"].acquire()
 
     async def event_generator():
         session["status"] = "running"
@@ -237,27 +308,34 @@ async def run_system_stream(
                 if event.get("type") == "run_end":
                     run_result = RunResult.model_validate(event["data"]["result"])
                     await _save_accepted_summaries(session, goal, run_result)
+                    _remember_run(run_result)
                     result_status = run_result.status.value
                     session["status"] = (
                         "completed"
                         if result_status in ("success", "partial")
                         else "error"
                     )
-                    event = {
-                        **event,
-                        "data": {**event.get("data", {}), "session_id": session_id},
-                    }
                 yield f"data: {json.dumps(event)}\n\n"
         except LLMError as exc:
             session["status"] = "error"
             logger.error("LLM error in /run/stream: %s", exc)
-            yield f"data: {json.dumps({'type': 'error', 'message': f'LLM error: {exc}'})}\n\n"
-        except Exception as exc:
+            yield f"data: {json.dumps({'type': 'error', 'error_id': str(uuid4()), 'message': 'Agent provider error'})}\n\n"
+        except Exception:
             session["status"] = "error"
-            logger.exception("Unexpected error in /run/stream")
-            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
+            error_id = str(uuid4())
+            logger.exception("Unexpected error in /run/stream (%s)", error_id)
+            yield f"data: {json.dumps({'type': 'error', 'error_id': error_id, 'message': 'Agent run failed'})}\n\n"
+        finally:
+            if session.get("status") == "running":
+                session["status"] = "cancelled"
+            if session["lock"].locked():
+                session["lock"].release()
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"X-Session-ID": session_id},
+    )
 
 
 async def _memory_snippets(session: dict[str, Any], goal: str) -> list[str]:
@@ -290,11 +368,11 @@ async def _save_accepted_summaries(
         logger.warning("Long-term memory save failed; run result is unchanged.")
 
 
-# ── Sessions ──────────────────────────────────────────────────────────────────
+# ---
 
 
 @app.get("/sessions", tags=["Sessions"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def list_sessions(
     request: Request, _: Any = Depends(verify_api_key)
 ) -> List[SessionData]:
@@ -303,7 +381,7 @@ def list_sessions(
 
 
 @app.post("/sessions", response_model=SessionData, tags=["Sessions"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def create_session_endpoint(
     request: Request,
     body: CreateSessionRequest,
@@ -321,13 +399,16 @@ def create_session_endpoint(
 
 
 @app.get("/sessions/{session_id}", response_model=SessionData, tags=["Sessions"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def get_session_endpoint(
     request: Request,
     session_id: str,
     _: Any = Depends(verify_api_key),
 ) -> SessionData:
-    session = session_store.get_session(session_id)
+    try:
+        session = session_store.get_session(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid session id") from exc
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     return SessionData(
@@ -340,21 +421,29 @@ def get_session_endpoint(
 
 
 @app.delete("/sessions/{session_id}", status_code=204, tags=["Sessions"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def delete_session_endpoint(
     request: Request,
     session_id: str,
     _: Any = Depends(verify_api_key),
 ) -> None:
-    if not session_store.delete_session(session_id):
+    try:
+        deleted = session_store.delete_session(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid session id") from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=409, detail="Session has an active run"
+        ) from exc
+    if not deleted:
         raise HTTPException(status_code=404, detail="Session not found")
 
 
-# ── Memory ────────────────────────────────────────────────────────────────────
+# ---
 
 
 @app.get("/memory/stats", tags=["Memory"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def get_memory_stats(
     request: Request, _: Any = Depends(verify_api_key)
 ) -> Dict[str, Any]:
@@ -406,41 +495,14 @@ def get_memory_stats(
     }
 
 
-# ── Agents ────────────────────────────────────────────────────────────────────
+# ---
 
 
-@app.get("/agents/status", tags=["Agents"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
-def get_agent_statuses(
-    request: Request, _: Any = Depends(verify_api_key)
-) -> List[Dict[str, Any]]:
-    """Return current inferred status of each agent role."""
-    running_sessions = [
-        s for s in session_store.list_sessions() if s.get("status") == "running"
-    ]
-    agent_status = "busy" if running_sessions else "idle"
-    current_task = running_sessions[0].get("goal") if running_sessions else None
-
-    agents = []
-    for name in ("Planner", "Executor", "Critic", "Manager"):
-        agents.append(
-            {
-                "name": name,
-                "status": agent_status,
-                "current_task": current_task,
-                "last_activity": datetime.now().isoformat(),
-                "task_count": getattr(app.state, "successful_requests", 0),
-                "avg_response_time": getattr(app.state, "avg_response_time", 0.0),
-            }
-        )
-    return agents
-
-
-# ── Tools ─────────────────────────────────────────────────────────────────────
+# ---
 
 
 @app.get("/tools", tags=["Tools"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def get_tools(
     request: Request, _: Any = Depends(verify_api_key)
 ) -> List[Dict[str, Any]]:
@@ -451,17 +513,23 @@ def get_tools(
             "description": schema["function"]["description"],
             "parameters": schema["function"]["parameters"],
             "is_enabled": True,
-            "usage_count": 0,
+            "usage_count": sum(
+                1
+                for result in _runs.values()
+                for step in result.steps
+                for call in step.tool_calls
+                if call.name == schema["function"]["name"]
+            ),
         }
         for schema in get_tool_schemas()
     ]
 
 
-# ── Metrics ───────────────────────────────────────────────────────────────────
+# ---
 
 
 @app.get("/metrics", tags=["Metrics"])
-@limiter.limit(f"{RATE_LIMIT_PER_MINUTE}/minute")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 def get_metrics(request: Request, _: Any = Depends(verify_api_key)) -> Dict[str, Any]:
     """Return basic system metrics."""
     uptime_s = time.time() - getattr(app.state, "start_time", time.time())
@@ -495,7 +563,7 @@ def get_metrics(request: Request, _: Any = Depends(verify_api_key)) -> Dict[str,
     }
 
 
-# ── Middleware ────────────────────────────────────────────────────────────────
+# ---
 
 
 @app.middleware("http")
@@ -503,7 +571,8 @@ async def metrics_middleware(request: Request, call_next):
     start = time.time()
     try:
         response = await call_next(request)
-        app.state.successful_requests = getattr(app.state, "successful_requests", 0) + 1
+        key = "successful_requests" if response.status_code < 400 else "failed_requests"
+        setattr(app.state, key, getattr(app.state, key, 0) + 1)
         return response
     except Exception:
         app.state.failed_requests = getattr(app.state, "failed_requests", 0) + 1
@@ -518,13 +587,52 @@ async def metrics_middleware(request: Request, call_next):
         )
 
 
-# ── Background helpers ────────────────────────────────────────────────────────
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    del request
+    error_id = str(uuid4())
+    logger.info("HTTP error %s (%s)", exc.status_code, error_id)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": "Request failed", "error_id": error_id},
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    del request, exc
+    return JSONResponse(
+        status_code=422,
+        content={"error": "Invalid request", "error_id": str(uuid4())},
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    del request
+    error_id = str(uuid4())
+    logger.exception("Unhandled request error (%s)", error_id, exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Internal server error", "error_id": error_id},
+    )
+
+
+# ---
 
 
 async def _cleanup_loop() -> None:
-    """Periodically evict sessions idle for more than 1 hour."""
+    """Periodically evict idle sessions and expired LTM files."""
     while True:
         await asyncio.sleep(600)
         removed = session_store.cleanup_stale(max_age_seconds=3600)
+        expired = session_store.cleanup_expired_files(
+            ttl_seconds=settings.ltm_ttl_days * 24 * 60 * 60
+        )
         if removed:
             logger.info("Session cleanup removed %d stale session(s).", removed)
+        if expired:
+            logger.info("Session cleanup removed %d expired memory file(s).", expired)

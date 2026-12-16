@@ -112,9 +112,9 @@ class TestRunEndpoint:
             resp = client.post("/run", json={"goal": "say hello"})
         assert resp.status_code == 200
         data = resp.json()
-        assert "results" in data
-        assert "session_id" in data
-        assert isinstance(data["results"], list)
+        assert data["run_id"] == "run-id"
+        assert data["status"] == "success"
+        assert resp.headers.get("X-Session-ID")
 
     def test_empty_goal_rejected(self):
         client = _make_client()
@@ -141,11 +141,11 @@ class TestRunEndpoint:
         client = _make_client()
         with _mock_manager_run():
             resp1 = client.post("/run", json={"goal": "first task"})
-        sid = resp1.json()["session_id"]
+        sid = resp1.headers["X-Session-ID"]
 
         with _mock_manager_run():
             resp2 = client.post("/run", json={"goal": "second task", "session_id": sid})
-        assert resp2.json()["session_id"] == sid
+        assert resp2.headers["X-Session-ID"] == sid
 
     def test_llm_error_returns_502(self):
         mock_mgr = MagicMock()
@@ -155,7 +155,8 @@ class TestRunEndpoint:
         with patch("api._build_manager", return_value=mock_mgr):
             resp = client.post("/run", json={"goal": "trigger error"})
         assert resp.status_code == 502
-        assert "LLM error" in resp.json()["detail"]
+        assert resp.json()["error"] == "Request failed"
+        assert resp.json()["error_id"]
 
     def test_missing_goal_field(self):
         client = _make_client()
@@ -209,7 +210,8 @@ class TestStreamEndpoint:
             resp = client.post("/run/stream", json={"goal": "stream test"})
         events = self._collect_events(resp.text)
         run_end = next(e for e in events if e.get("type") == "run_end")
-        assert "session_id" in run_end["data"]
+        assert "result" in run_end["data"]
+        assert resp.headers.get("X-Session-ID")
 
     def test_stream_empty_goal_rejected(self):
         client = _make_client()

@@ -1,313 +1,171 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { useSearchParams } from "next/navigation";
-import { z } from "zod";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { useToasts } from "@/hooks/use-toast-notifier";
-import { runSystemStream, StreamEvent } from "@/services/api";
-import { Loader2, Brain, Code, TrendingUp, Users } from "lucide-react";
-
-export const dynamic = "force-dynamic";
-
-const formSchema = z.object({
-  goal: z.string().min(1, "Goal is required"),
-  enableTools: z.boolean(),
-});
-
-type FormValues = {
-  goal: string;
-  enableTools: boolean;
-};
-
-type Step = {
-  id: number;
-  agent: string;
-  content: string;
-  step: number;
-  isToolCall?: boolean;
-  toolStatus?: string;
-};
+import { runSystemStream } from "@/services/api";
+import type { RunResult, StreamEvent } from "@/types";
 
 export default function Workspace() {
-  const searchParams = useSearchParams();
-  const initialSessionId =
-    searchParams.get("session_id") ||
-    (typeof window !== "undefined" ? localStorage.getItem("agentic_session_id") : null);
-
-  const { register, handleSubmit, watch } = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      goal: "",
-      enableTools: true,
-    },
+  const [goal, setGoal] = useState("");
+  const [sessionId, setSessionId] = useState<string | undefined>(() => {
+    if (typeof window === "undefined") return undefined;
+    return new URLSearchParams(window.location.search).get("session_id")
+      ?? window.localStorage.getItem("agentic_session_id")
+      ?? undefined;
   });
+  const [running, setRunning] = useState(false);
+  const [events, setEvents] = useState<StreamEvent[]>([]);
+  const [result, setResult] = useState<RunResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const controller = useRef<AbortController | null>(null);
 
-  const [isRunning, setIsRunning] = useState(false);
-  const [steps, setSteps] = useState<Step[]>([]);
-  const [isAborted, setIsAborted] = useState(false);
-  const [sessionId, setSessionId] = useState<string | null>(initialSessionId);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const { success, error: toastError } = useToasts();
-  const messagesRef = useRef<HTMLDivElement | null>(null);
-
-  const scrollToBottom = () => {
-    if (messagesRef.current) {
-      messagesRef.current.scrollTo({
-        top: messagesRef.current.scrollHeight,
-        behavior: "smooth",
-      });
-    }
-  };
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [steps]);
-
-  const onRun = async () => {
-    const values = watch();
-    await handleSubmitForm(values);
-  };
-
-  const handleSubmitForm = async (data: FormValues) => {
-    setIsRunning(true);
-    setSteps([]);
-    setIsAborted(false);
-
-    abortControllerRef.current = new AbortController();
-
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!goal.trim() || running) return;
+    setRunning(true);
+    setEvents([]);
+    setResult(null);
+    setError(null);
+    const abortController = new AbortController();
+    controller.current = abortController;
     try {
-      const stream = runSystemStream(
-        { goal: data.goal, enable_tools: data.enableTools, session_id: sessionId || undefined },
-        { signal: abortControllerRef.current.signal }
-      );
-
-      let stepCount = 0;
-      for await (const event of stream) {
-        if (isAborted) break;
-
-        stepCount++;
-        switch (event.type) {
-          case "plan":
-            setSteps((prev) => [
-              ...prev,
-              {
-                id: Date.now() + stepCount,
-                agent: "Planner",
-                content: event.content,
-                step: stepCount,
-              },
-            ]);
-            break;
-          case "step_start":
-            setSteps((prev) => [
-              ...prev,
-              {
-                id: Date.now() + stepCount,
-                agent: "Manager",
-                content: `▶ ${event.step}`,
-                step: stepCount,
-              },
-            ]);
-            break;
-          case "tool_call":
-            setSteps((prev) => [
-              ...prev,
-              {
-                id: Date.now() + stepCount,
-                agent: `Tool: ${event.tool}`,
-                content: `Input: ${event.input}\nResult: ${event.output}`,
-                step: stepCount,
-                isToolCall: true,
-                toolStatus: event.status,
-              },
-            ]);
-            break;
-          case "step_result":
-            setSteps((prev) => [
-              ...prev,
-              {
-                id: Date.now() + stepCount,
-                agent: event.agent || "Executor",
-                content: event.content,
-                step: stepCount,
-              },
-            ]);
-            break;
-          case "critique":
-            setSteps((prev) => [
-              ...prev,
-              {
-                id: Date.now() + stepCount,
-                agent: "Critic",
-                content: event.content,
-                step: stepCount,
-              },
-            ]);
-            break;
-          case "complete":
-            if (event.session_id) {
-              setSessionId(event.session_id);
-              if (typeof window !== "undefined") {
-                localStorage.setItem("agentic_session_id", event.session_id);
-              }
-            }
-            setSteps((prev) => [
-              ...prev,
-              {
-                id: Date.now() + stepCount,
-                agent: "Final",
-                content: event.result,
-                step: stepCount,
-              },
-            ]);
-            break;
-          case "error":
-            toastError("Execution failed", event.message);
-            break;
+      for await (const item of runSystemStream(
+        { goal: goal.trim(), session_id: sessionId, enable_tools: true },
+        {
+          signal: abortController.signal,
+          onSessionId: (id) => {
+            setSessionId(id);
+            window.localStorage.setItem("agentic_session_id", id);
+          },
+        }
+      )) {
+        setEvents((current) => [...current, item]);
+        if (item.type === "run_end" && item.data.result) {
+          setResult(item.data.result as RunResult);
+        }
+        if (item.type === "error") {
+          setError(String(item.data.message ?? "Run failed"));
         }
       }
-
-      if (!isAborted) {
-        success("Task completed", "The agent has finished processing your request");
-      }
-    } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        toastError("Execution failed", (err as Error).message);
+    } catch (cause) {
+      if ((cause as Error).name !== "AbortError") {
+        setError((cause as Error).message || "Could not connect to the agent API");
       }
     } finally {
-      setIsRunning(false);
-      abortControllerRef.current = null;
+      controller.current = null;
+      setRunning(false);
     }
   };
 
-  const handleStop = () => {
-    setIsAborted(true);
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    setIsRunning(false);
-  };
+  const stopRun = () => controller.current?.abort();
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between">
-        <div className="flex-1 lg:w-1/2">
-          <h1 className="text-2xl font-bold text-foreground mb-4">AI Workspace</h1>
-          <p className="text-muted-foreground">
-            Enter your goal below and watch the AI agents work together to solve it.
-          </p>
-        </div>
+    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 sm:p-8">
+      <header>
+        <p className="text-sm font-medium text-primary">Agent workspace</p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">Run a task</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Follow planner, tool, and critic events as the run progresses.
+        </p>
+      </header>
 
-        <div className="flex-1 lg:w-1/2 lg:mt-0 lg:flex lg:items-end lg:justify-end space-x-4">
-          {!isRunning ? (
-            <Button
-              variant="default"
-              onClick={onRun}
-              className="w-full lg:w-auto"
-            >
-              Run Agent
-            </Button>
+      <form onSubmit={handleSubmit} className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <label htmlFor="goal" className="text-sm font-medium">Goal</label>
+        <textarea
+          id="goal"
+          value={goal}
+          onChange={(event) => setGoal(event.target.value)}
+          disabled={running}
+          required
+          maxLength={2000}
+          placeholder="Describe the task you want the agent to complete."
+          className="min-h-28 w-full resize-y rounded-md border border-input bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">{goal.length}/2000 characters</p>
+          {running ? (
+            <Button type="button" variant="destructive" onClick={stopRun}>Stop run</Button>
           ) : (
-            <Button
-              variant="destructive"
-              onClick={handleStop}
-              className="w-full lg:w-auto"
-            >
-              Stop
-            </Button>
+            <Button type="submit" disabled={!goal.trim()}>Run agent</Button>
           )}
-        </div>
-      </div>
-
-      <form onSubmit={(e) => { e.preventDefault(); onRun(); }} className="space-y-4">
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-muted-foreground block mb-1">
-            Goal
-          </label>
-          <textarea
-            {...register("goal")}
-            placeholder="Enter your goal (e.g., 'Write a Python function to calculate factorial')"
-            className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 resize-none min-h-[80px]"
-          />
-        </div>
-
-        <div className="flex items-center space-x-3">
-          <input
-            type="checkbox"
-            id="enableTools"
-            {...register("enableTools")}
-            className="h-4 w-4 text-primary rounded border-gray-300 focus:ring-primary"
-          />
-          <label htmlFor="enableTools" className="text-sm font-medium text-muted-foreground">
-            Enable tool usage
-          </label>
         </div>
       </form>
 
-      <div className="border rounded-lg border-border bg-card/50">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-          <h2 className="text-lg font-semibold text-foreground">
-            Execution Steps
-          </h2>
-          <div className="text-sm text-muted-foreground">
-            {steps.length} steps completed
+      {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">{error}</p>}
+
+      {result && (
+        <section className="space-y-4 rounded-xl border border-border bg-card p-4" aria-label="Run result">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold">Run {result.status}</h2>
+              <p className="text-xs text-muted-foreground">{result.run_id} · {result.mode} mode</p>
+            </div>
+            <Link className="text-sm text-primary underline" href={`/runs/${encodeURIComponent(result.run_id)}`}>
+              View trace
+            </Link>
           </div>
-        </div>
-        <ScrollArea className="h-96">
-          <div className="p-4 space-y-4" ref={messagesRef}>
-            {steps.map((step) => (
-              <div key={step.id} className="flex w-full gap-4">
-                <div className={`flex-shrink-0 h-10 w-10 flex items-center justify-center rounded-md ${step.isToolCall ? "bg-yellow-500/20 text-yellow-600" : "bg-primary/20 text-primary"}`}>
-                  {step.agent === "Planner" && (
-                    <Brain className="h-4 w-4" />
-                  )}
-                  {step.agent.startsWith("Tool:") && (
-                    <Code className="h-4 w-4" />
-                  )}
-                  {step.agent === "Executor" && (
-                    <Code className="h-4 w-4" />
-                  )}
-                  {step.agent === "Critic" && (
-                    <TrendingUp className="h-4 w-4" />
-                  )}
-                  {(step.agent === "Manager" || step.agent === "Final") && (
-                    <Users className="h-4 w-4" />
-                  )}
+          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            <Metric label="Tokens" value={`${result.usage.tokens_in} in / ${result.usage.tokens_out} out`} />
+            <Metric label="Calls" value={`${result.usage.llm_calls} LLM / ${result.usage.tool_calls} tools`} />
+            <Metric label="Duration" value={`${result.usage.wall_seconds.toFixed(2)} s`} />
+            <Metric label="Cost" value={result.usage.cost_usd === null ? "n/a" : `$${result.usage.cost_usd.toFixed(4)}`} />
+          </div>
+          {result.failure_type && <p className="text-sm text-destructive">Failure: {result.failure_type}</p>}
+          {result.answer !== null && (
+            <div className="rounded-md bg-muted/60 p-3">
+              <h3 className="mb-1 text-sm font-medium">Answer{result.answerable === null ? "" : result.answerable ? " · answerable" : " · unanswerable"}</h3>
+              <p className="whitespace-pre-wrap text-sm">{result.answer}</p>
+              {result.confidence !== null && <p className="mt-2 text-xs text-muted-foreground">Confidence: {result.confidence.toFixed(2)}</p>}
+            </div>
+          )}
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold">Steps ({result.steps.length})</h3>
+            {result.steps.map((step) => (
+              <article key={step.id} className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex flex-wrap justify-between gap-2 text-sm">
+                  <span className="font-medium">{step.id}: {step.description}</span>
+                  <span className="capitalize">{step.status}{step.critique_unresolved ? " · critique unresolved" : ""}</span>
                 </div>
-                <div className={`flex-1 p-3 rounded-lg border ${step.isToolCall ? "bg-yellow-500/5 border-yellow-500/30" : "bg-card border-border"}`}>
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium text-foreground">{step.agent}</p>
-                    {step.isToolCall && (
-                      <span className={`text-xs px-1.5 py-0.5 rounded ${step.toolStatus === "ok" ? "bg-green-500/20 text-green-600" : "bg-red-500/20 text-red-600"}`}>
-                        {step.toolStatus}
-                      </span>
-                    )}
+                <p className="whitespace-pre-wrap text-sm text-muted-foreground">{step.result_summary}</p>
+                {step.verdict && <p className="text-xs text-muted-foreground">Critic: {step.verdict.verdict} ({step.verdict.confidence.toFixed(2)}){step.verdict.issues.length ? ` — ${step.verdict.issues.join("; ")}` : ""}</p>}
+                {step.tool_calls.map((call) => (
+                  <div key={call.id} className="rounded bg-muted/50 p-2 text-xs">
+                    <p className="font-medium">{call.name} · {call.status} · {call.attempts} attempt(s){call.error_type ? ` · ${call.error_type}` : ""}</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words">{call.result.content}</p>
                   </div>
-                  <p className="text-xs text-muted-foreground mb-1">Step {step.step}</p>
-                  <div className="mt-2 whitespace-pre-wrap break-words text-sm">
-                    {step.content}
-                  </div>
-                </div>
-              </div>
+                ))}
+              </article>
             ))}
           </div>
+        </section>
+      )}
+
+      <section className="rounded-xl border border-border bg-card" aria-label="Live events">
+        <div className="flex items-center justify-between border-b border-border p-4">
+          <h2 className="font-semibold">Live run events</h2>
+          <span className="text-xs text-muted-foreground">{running ? "Streaming" : `${events.length} events`}</span>
+        </div>
+        <ScrollArea className="h-80">
+          <ol className="space-y-2 p-4">
+            {events.map((item) => (
+              <li key={`${item.run_id}-${item.seq}`} className="rounded-md bg-muted/50 p-3 text-sm">
+                <div className="flex justify-between gap-3">
+                  <span className="font-medium">{item.type.replaceAll("_", " ")}</span>
+                  <span className="text-xs text-muted-foreground">#{item.seq}</span>
+                </div>
+                <pre className="mt-2 whitespace-pre-wrap break-words text-xs text-muted-foreground">{JSON.stringify(item.data, null, 2)}</pre>
+              </li>
+            ))}
+            {!events.length && <li className="py-8 text-center text-sm text-muted-foreground">Run a task to see its event stream.</li>}
+          </ol>
         </ScrollArea>
-        {isRunning && !isAborted && (
-          <div className="flex items-center justify-center px-4 py-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 mr-2" /> Processing...
-          </div>
-        )}
-        {!isRunning && steps.length === 0 && (
-          <div className="flex items-center justify-center px-4 py-8 text-muted-foreground">
-            No steps yet. Run a task to see the agent&apos;s thought process.
-          </div>
-        )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-md bg-muted/50 p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-sm font-medium">{value}</p></div>;
 }

@@ -109,6 +109,14 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 - Freeze verification, M7 smoke replay, fault cases, injection grading, and matrix scripting are covered by tests. No provider, web, or collector was contacted.
 - Report: [docs/m8-report.md](docs/m8-report.md).
 
+## M9 — Frontend
+
+- Added a Next.js server-side API proxy that forwards requests and streams while injecting `API_AUTH_KEY` only on the server.
+- Migrated the workspace to SSE v2 and `RunResult`, including live event output, step verdicts, tool outcomes, run status, and usage totals; added the run trace timeline at `/runs/[id]`.
+- Removed the public API-key configuration, unused dashboard components/hooks, and unused frontend dependencies. Switched to local system font stacks so production builds do not fetch Google Fonts.
+- Validation: frontend lint/build and the repository check suite pass. Manual end-to-end streaming against a finished real-provider run remains unverified because no provider key is available in this environment.
+- Report: [docs/m9-report.md](docs/m9-report.md).
+
 ## M6.1 — Reliability hardening
 
 - Unified plain and full mode final synthesis, added one JSON repair attempt, and preserved accepted step evidence when synthesis fails.

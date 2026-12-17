@@ -1,7 +1,3 @@
-/**
- * Global type declarations.
- */
-
 export type Theme = "light" | "dark" | "system";
 
 export type RunRequest = {
@@ -10,19 +6,90 @@ export type RunRequest = {
   enable_tools?: boolean;
 };
 
-export type RunResponse = {
-  results: string[];
-  session_id: string;
+export type ToolResult = {
+  ok: boolean;
+  content: string;
+  error_type: string | null;
+  error_message: string | null;
+  retry_after_s: number | null;
+  truncated: boolean;
+  latency_ms: number;
+  attempts: number;
 };
 
-export type StreamEvent =
-  | { type: "plan"; content: string }
-  | { type: "step_start"; step: string; agent?: string; iteration?: number; step_number?: number; total_steps?: number }
-  | { type: "tool_call"; tool: string; input: string; output: string; status: string }
-  | { type: "step_result"; content: string; agent: string }
-  | { type: "critique"; content: string }
-  | { type: "complete"; result: string; session_id?: string }
-  | { type: "error"; message: string };
+export type ToolCallRecord = {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  result: ToolResult;
+  status: "ok" | "error" | "blocked";
+  error_type: string | null;
+  attempts: number;
+};
+
+export type Verdict = {
+  verdict: "accept" | "revise";
+  issues: string[];
+  confidence: number;
+};
+
+export type StepRecord = {
+  id: string;
+  description: string;
+  status: "done" | "failed" | "skipped";
+  result_summary: string;
+  tool_calls: ToolCallRecord[];
+  revisions: number;
+  verdict: Verdict | null;
+  critique_unresolved: boolean;
+};
+
+export type RunResult = {
+  run_id: string;
+  trace_id: string;
+  mode: "plain" | "full";
+  status: "success" | "partial" | "failed" | "cancelled";
+  failure_type: string | null;
+  answer: string | null;
+  answerable: boolean | null;
+  confidence: number | null;
+  steps: StepRecord[];
+  usage: {
+    llm_calls: number;
+    tool_calls: number;
+    tokens_in: number;
+    tokens_out: number;
+    cost_usd: number | null;
+    wall_seconds: number;
+  };
+};
+
+export type StreamEvent = {
+  v: 2;
+  seq: number;
+  ts: string;
+  run_id: string;
+  type: string;
+  data: Record<string, unknown>;
+};
+
+export type TraceSpan = {
+  trace_id: string;
+  span_id: string;
+  parent_span_id: string | null;
+  name: string;
+  start_time_ns: number;
+  end_time_ns: number;
+  status: string;
+  attributes: Record<string, unknown>;
+};
+
+export type TraceResponse = {
+  run_id: string;
+  trace_id: string;
+  spans: TraceSpan[];
+  tree: unknown[];
+};
 
 export type NavItem = {
   label: string;
@@ -31,60 +98,4 @@ export type NavItem = {
   disabled?: boolean;
 };
 
-export type Breadcrumb = {
-  label: string;
-  href?: string;
-};
-
-// New types for extended API
-
-export interface Session {
-  id: string;
-  created_at: string;
-  last_used: string;
-  goal?: string;
-  status: "idle" | "running" | "completed" | "error";
-}
-
-export interface MemoryStats {
-  short_term: {
-    count: number;
-    max_size: number;
-    usage_percent: number;
-  };
-  long_term: {
-    count: number;
-    growth_rate: number;
-  };
-}
-
-export interface AgentStatus {
-  name: string;
-  status: "idle" | "busy" | "error";
-  current_task: string | null;
-  last_activity: string;
-  task_count: number;
-  avg_response_time: number;
-}
-
-export interface Tool {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-  is_enabled: boolean;
-  usage_count: number;
-}
-
-export interface Metrics {
-  uptime: string;
-  total_requests: number;
-  successful_requests: number;
-  failed_requests: number;
-  avg_response_time: number;
-  active_sessions: number;
-  memory_usage: {
-    used: number;
-    total: number;
-    unit: string;
-  };
-}
+export type Breadcrumb = { label: string; href?: string };

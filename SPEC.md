@@ -218,6 +218,7 @@ class StepRecord(BaseModel):
     tool_calls: list[ToolCallRecord]
     revisions: int
     verdict: Verdict | None
+    critique_unresolved: bool = False
 
 
 class RunResult(BaseModel):

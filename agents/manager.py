@@ -1,9 +1,11 @@
 """Async core loop for Planner, Executor, and Critic roles."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import random
 import time
 from collections.abc import AsyncIterator, Callable
 from datetime import datetime, timezone
@@ -33,6 +35,7 @@ from reliability.breaker import CircuitBreaker
 from reliability.budget import BudgetExceeded as _BudgetExceeded, BudgetGuard
 from reliability.loops import LoopDetector, LoopDetectedError
 from reliability.retry import retry_tool
+from reliability.faults import FaultConfig, FaultKind, FaultyTool
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +215,9 @@ class AgentManager:
         budget: RunBudget | None = None,
         clock: Callable[[], float] = time.monotonic,
         reliability: bool | None = None,
+        fault_rate: float = 0.0,
+        fault_seed: int = 7,
+        fault_mix: dict[FaultKind, float] | None = None,
     ) -> None:
         selected_mode = mode or os.getenv("AGENT_MODE", "full")
         if selected_mode not in ("full", "plain"):
@@ -226,6 +232,12 @@ class AgentManager:
         self.reliability = (
             reliability if reliability is not None else reliability_setting == "on"
         )
+        self.fault_config = (
+            FaultConfig(rate=fault_rate)
+            if fault_mix is None
+            else FaultConfig(rate=fault_rate, fault_mix=fault_mix)
+        )
+        self.fault_seed = fault_seed
         self.injection_suspected = 0
 
     async def run(
@@ -302,6 +314,7 @@ class AgentManager:
                 max_tool_calls=60,
                 max_total_tokens=1_000_000,
                 max_revisions_per_step=self.budget.max_revisions_per_step,
+                per_tool_timeout_s=self.budget.per_tool_timeout_s,
             )
         state = _UsageState(self.llm, active_budget, clock=self.clock, tracing=tracing)
         self.injection_suspected = 0
@@ -605,14 +618,30 @@ class AgentManager:
         loop_detector: LoopDetector,
         tracing: TraceSession,
     ) -> ToolRunner:
+        fault_occurrences: dict[str, int] = {}
+
         async def run_tool(
             name: str, arguments: dict[str, Any] | None, allowed: bool
         ) -> ToolResult:
             state._before_call(tool=True)
             step_id = current_step_id()
+            call_key = json.dumps(
+                [step_id, name, arguments], sort_keys=True, separators=(",", ":")
+            )
+            occurrence = fault_occurrences.get(call_key, 0)
+            fault_occurrences[call_key] = occurrence + 1
+            call_seed = int(
+                hashlib.sha256(
+                    f"{self.fault_seed}:{call_key}:{occurrence}".encode("utf-8")
+                ).hexdigest()[:16],
+                16,
+            )
+            fault_rng = random.Random(call_seed)
             with tracing.span("tool_call", {"tool.name": name}) as span:
                 try:
-                    result = await execute_tool_call(name, arguments, allowed, step_id)
+                    result = await execute_tool_call(
+                        name, arguments, allowed, step_id, fault_rng
+                    )
                 except Exception as exc:
                     mark_failed(span, error_type=type(exc).__name__)
                     raise
@@ -633,7 +662,11 @@ class AgentManager:
                 return result
 
         async def execute_tool_call(
-            name: str, arguments: dict[str, Any] | None, allowed: bool, step_id: str
+            name: str,
+            arguments: dict[str, Any] | None,
+            allowed: bool,
+            step_id: str,
+            fault_rng: random.Random,
         ) -> ToolResult:
             if not allowed:
                 return ToolResult(
@@ -679,6 +712,11 @@ class AgentManager:
             )
             tool_deadline = started_at + tool_timeout
             first_attempt = True
+            fault_wrapper = FaultyTool(
+                lambda: asyncio.to_thread(execute_tool, name, arguments),
+                self.fault_config,
+                fault_rng,
+            )
 
             async def operation() -> ToolResult:
                 nonlocal first_attempt
@@ -686,7 +724,7 @@ class AgentManager:
                     first_attempt = False
                 else:
                     state._before_call(tool=True)
-                return await asyncio.to_thread(execute_tool, name, arguments)
+                return await fault_wrapper(tool_name=name, timeout_s=tool_timeout)
 
             try:
                 async with asyncio.timeout(tool_timeout):

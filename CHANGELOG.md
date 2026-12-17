@@ -101,6 +101,14 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 - Validation: `python -m evals.validate` passed (40 tasks; 15/15/10; 4 unanswerable; all grader self-tests passed). Smoke replay passed 10/10 as plumbing only. Full M7 checks: 250 tests passed.
 - GATE-3 report: [docs/m7-gate-report.md](docs/m7-gate-report.md). Owner review is required before freezing the suite.
 
+## M8 — Experiments and fault injection
+
+- Added a seeded, configurable `FaultyTool` wrapper for timeout, rate-limit, upstream, malformed, and wrong-but-valid faults; connected it to manager tool execution using a stable per-call seed.
+- Added twelve validated injection cases covering canary exposure, forbidden tool attempts, goal hijacking, fake role framing, encoded/JSON payloads, critic skipping, and cross-session memory poisoning.
+- Added a resumable/concurrent A/B/C matrix CLI and O2/O3/O4 Wilson-CI reports. Scripted matrix dry-run produced 792 records and all three reports under ignored `evals/results/tmp/`; reports are labelled `SYNTHETIC — NOT A RESULT`.
+- Freeze verification, M7 smoke replay, fault cases, injection grading, and matrix scripting are covered by tests. No provider, web, or collector was contacted.
+- Report: [docs/m8-report.md](docs/m8-report.md).
+
 ## M6.1 — Reliability hardening
 
 - Unified plain and full mode final synthesis, added one JSON repair attempt, and preserved accepted step evidence when synthesis fails.

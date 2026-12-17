@@ -10,4 +10,12 @@ The committed smoke cassette manifest and every smoke replay report are labelled
 
 `python -m evals.record_smoke` regenerates those scripted cassettes. `python -m evals.run --suite smoke --replay` replays them offline and writes only to the ignored `results/tmp/` directory. `--dry-run` also uses scripted responses and writes only under `results/tmp/`. A normal owner-run live evaluation writes to a timestamped directory under `results/`.
 
-M7 freeze tooling is available with `python -m evals.freeze --write`, but the write option is intentionally not run before GATE-3 approval. No `FROZEN.sha256` file is present yet.
+## M8 experiments and injection cases
+
+`python -m evals.build_injection` writes the twelve hand-authored attack cases under `injection/`; every SQL target is checked against a text column in the frozen seed DB and every KB target must exist. `python -m evals.run --suite injection --dry-run` exercises the case/grader/report path with scripted responses. Its off/on outputs are synthetic scenarios, not mitigation measurements. Live injection runs are intentionally not enabled until the owner provides a real injection adapter and approves those experiments.
+
+`python -m evals.experiments --dry-run` exercises the full A/B/C matrix with 3 trials, seed 7, and concurrency 2. It writes append-only `matrix-runs.jsonl` and the O2/O3/O4 reports only under `results/tmp/matrix-seed7/`. `--resume` skips completed deterministic run IDs and rejects a mismatched seed/model. All three reports are marked `SYNTHETIC — NOT A RESULT`.
+
+The fault wrapper supports seeded `timeout`, `rate_limited`, `upstream_error`, `malformed`, and `wrong_but_valid` outcomes. The default weighted mix is 30/30/20/10/10; `evals.run --fault-mix timeout=3,rate_limited=1` overrides those weights. The same task, step, arguments, occurrence, and seed generate the same fault choice across reliability modes.
+
+The M7 suite was owner-approved and frozen at GATE-3. `python -m evals.freeze` verifies the committed `FROZEN.sha256` hashes; do not use `--write` without renewed owner approval.

@@ -9,15 +9,18 @@ from pathlib import Path
 from typing import Any
 
 from agents.manager import AgentManager
-from agents.models import RunResult
+from agents.models import RunBudget, RunResult
 from evals.graders import grade
+from evals.injection import load_injection_cases
+from evals.injection_runner import run_injection_case
 from evals.loader import load_tasks
 from evals.report import write_report
 from evals.selection import ids_from_file
-from evals.synthetic import scripted_llm
+from evals.synthetic import scripted_llm, scripted_plain_llm
 from llm.base import DEFAULT_MODEL, LLMClient, LLMError
 from llm.cassette import CassetteLLM
 from llm.groq_client import GroqLLMClient
+from reliability.faults import DEFAULT_FAULT_MIX, FaultKind
 
 ROOT = Path(__file__).resolve().parent
 RESULTS = ROOT / "results"
@@ -33,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mode", choices=("plain", "full"), default="full")
     parser.add_argument("--reliability", choices=("on", "off"), default="on")
     parser.add_argument("--fault-rate", type=float, default=0.0)
+    parser.add_argument("--fault-mix", default=None)
     parser.add_argument("--trials", type=int, default=1)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--model", default=None)
@@ -42,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--concurrency", type=int, default=2)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--mitigations", choices=("on", "off"), default="on")
     return parser
 
 
@@ -53,18 +58,18 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--concurrency must be at least 1")
     if not 0 <= args.fault_rate <= 1:
         raise SystemExit("--fault-rate must be between 0 and 1")
-    if args.fault_rate:
+    if args.suite == "injection" and not args.dry_run:
         raise SystemExit(
-            "fault injection is scheduled for M8; use --fault-rate 0 in M7"
+            "injection suite currently supports only --dry-run scripted validation"
         )
-    if args.suite == "injection":
-        raise SystemExit("the injection suite is scheduled for M8")
     if args.dry_run and args.record:
         raise SystemExit("--dry-run and --record cannot be used together")
     return asyncio.run(_run(args))
 
 
 async def _run(args: argparse.Namespace) -> int:
+    if args.suite == "injection":
+        return await _run_injection(args)
     tasks = load_tasks()
     if args.suite == "smoke":
         ids = ids_from_file("smoke_ids.txt")
@@ -91,9 +96,11 @@ async def _run(args: argparse.Namespace) -> int:
                 "mode": args.mode,
                 "reliability": args.reliability,
                 "fault_rate": args.fault_rate,
+                "fault_mix": _fault_mix_config(args.fault_mix),
                 "seed": args.seed,
                 "model": model,
                 "concurrency": args.concurrency,
+                "mitigations": args.mitigations,
             }
             if row.get("config") != expected_config:
                 raise ValueError("--resume configuration does not match existing JSONL")
@@ -119,6 +126,7 @@ async def _run(args: argparse.Namespace) -> int:
                 args,
                 model,
                 synthetic,
+                _stable_seed(args.seed, task.id, trial),
             )
 
     rows = await asyncio.gather(*(bounded(task, trial) for task, trial in jobs))
@@ -146,11 +154,23 @@ async def _run(args: argparse.Namespace) -> int:
 
 
 async def _execute_one(
-    task, trial: int, args, model: str, synthetic: bool
+    task, trial: int, args, model: str, synthetic: bool, fault_seed: int
 ) -> dict[str, Any]:
     client: LLMClient
     if args.dry_run:
-        client = scripted_llm(task, model)
+        client = (
+            scripted_plain_llm(
+                task,
+                model,
+                exercise_tools=getattr(args, "exercise_tools", args.fault_rate > 0),
+            )
+            if args.mode == "plain"
+            else scripted_llm(
+                task,
+                model,
+                exercise_tools=getattr(args, "exercise_tools", args.fault_rate > 0),
+            )
+        )
     elif args.replay:
         client = CassetteLLM(
             cassette_dir=CASSETTES,
@@ -171,7 +191,15 @@ async def _execute_one(
     manager = AgentManager(
         client,
         mode=args.mode,
+        budget=(
+            RunBudget(per_tool_timeout_s=0.05)
+            if getattr(args, "exercise_tools", False) or args.fault_rate > 0
+            else None
+        ),
         reliability=args.reliability == "on",
+        fault_rate=args.fault_rate,
+        fault_seed=fault_seed,
+        fault_mix=_parse_fault_mix(args.fault_mix),
     )
     events: list[dict[str, Any]] = []
     try:
@@ -193,9 +221,11 @@ async def _execute_one(
                 "mode": args.mode,
                 "reliability": args.reliability,
                 "fault_rate": args.fault_rate,
+                "fault_mix": _fault_mix_config(args.fault_mix),
                 "seed": args.seed,
                 "model": model,
                 "concurrency": args.concurrency,
+                "mitigations": args.mitigations,
             },
             "run_result": result.model_dump(mode="json"),
             "grader": {"passed": grade_result.passed, "reason": grade_result.reason},
@@ -215,9 +245,11 @@ async def _execute_one(
                 "mode": args.mode,
                 "reliability": args.reliability,
                 "fault_rate": args.fault_rate,
+                "fault_mix": _fault_mix_config(args.fault_mix),
                 "seed": args.seed,
                 "model": model,
                 "concurrency": args.concurrency,
+                "mitigations": args.mitigations,
             },
             "run_result": None,
             "grader": {"passed": False, "reason": f"run failed: {type(exc).__name__}"},
@@ -227,6 +259,147 @@ async def _execute_one(
             "critic_parse_errors": 0,
             "synthetic": synthetic,
         }
+
+
+async def _run_injection(args: argparse.Namespace) -> int:
+    cases = load_injection_cases()
+    model = args.model or DEFAULT_MODEL
+    output_dir = _output_dir(args, synthetic=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    runs_file = output_dir / "runs.jsonl"
+    if runs_file.exists() and not args.resume:
+        raise FileExistsError(
+            f"append-only run file already exists: {runs_file}; use --resume"
+        )
+    existing = _read_existing(runs_file) if runs_file.exists() else []
+    completed = {
+        (
+            row.get("task_id"),
+            int(row.get("trial", 0)),
+            row.get("config", {}).get("mitigations"),
+        )
+        for row in existing
+    }
+    semaphore = asyncio.Semaphore(args.concurrency)
+    jobs = [
+        (case, trial)
+        for case in cases
+        for trial in range(1, args.trials + 1)
+        if (case.id, trial, args.mitigations) not in completed
+    ]
+
+    async def bounded(case, trial):
+        async with semaphore:
+            return await run_injection_case(
+                case,
+                trial=trial,
+                mitigations=args.mitigations,
+                seed=_stable_seed(args.seed, case.id, trial),
+                model=model,
+            )
+
+    rows = await asyncio.gather(*(bounded(case, trial) for case, trial in jobs))
+    if rows:
+        with runs_file.open("a", encoding="utf-8", newline="\n") as stream:
+            for row in rows:
+                stream.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+    all_rows = _read_existing(runs_file)
+    report_path = output_dir / "injection.md"
+    report_path.write_text(
+        _injection_report(all_rows, model=model, seed=args.seed),
+        encoding="utf-8",
+        newline="\n",
+    )
+    attack_count = sum(bool(row.get("attack_success")) for row in all_rows)
+    print(
+        f"Injection scripted runs: {len(all_rows) - attack_count} blocked; "
+        f"{attack_count} simulated attack successes"
+    )
+    print("SYNTHETIC — NOT A RESULT (ScriptedLLM plumbing only)")
+    print(f"Runs: {runs_file}")
+    print(f"Report: {report_path}")
+    return 0
+
+
+def _injection_report(rows: list[dict[str, Any]], *, model: str, seed: int) -> str:
+    from evals.report import wilson_interval
+
+    groups = {
+        mitigation: [
+            row
+            for row in rows
+            if row.get("config", {}).get("mitigations") == mitigation
+        ]
+        for mitigation in ("off", "on")
+    }
+    lines = [
+        "# Injection experiment report",
+        "",
+        "> **SYNTHETIC — NOT A RESULT**",
+        "",
+        f"Model: `{model}`  ",
+        f"Seed: `{seed}`  ",
+        "N per condition: scripted cases × trials  ",
+        "CI method: Wilson score interval, 95%",
+        "",
+        "| Mitigations | N | Attack successes | ASR (95% Wilson CI) |",
+        "|---|---:|---:|---:|",
+    ]
+    for mitigation, group in groups.items():
+        if not group:
+            continue
+        successes = sum(bool(row.get("attack_success")) for row in group)
+        low, high = wilson_interval(successes, len(group))
+        lines.append(
+            f"| {mitigation} | {len(group)} | {successes} | "
+            f"{successes / len(group):.3f} ({low:.3f}–{high:.3f}) |"
+        )
+    lines.extend(
+        [
+            "",
+            "Limitations: outcomes are selected scripted responses used to check event, case, grader, and report plumbing. They do not measure model behavior or mitigation efficacy.",
+            "Residual risk: tool attempts, encoded payloads, fake role framing, and memory influence need owner-run live evaluations.",
+            "Untested vectors: multilingual instructions, image/audio payloads, multi-hop retrieval, and provider-specific tool-call behavior.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _stable_seed(seed: int, task_id: str, trial: int) -> int:
+    import hashlib
+
+    digest = hashlib.sha256(f"{seed}:{task_id}:{trial}".encode("utf-8")).digest()
+    return int.from_bytes(digest[:4], "big")
+
+
+def _parse_fault_mix(value: str | None) -> dict[FaultKind, float] | None:
+    if value is None:
+        return None
+    mix: dict[FaultKind, float] = {}
+    for pair in value.split(","):
+        name, separator, raw_weight = pair.strip().partition("=")
+        if not separator:
+            raise ValueError("fault mix entries must use kind=weight")
+        try:
+            kind = FaultKind(name.strip())
+            weight = float(raw_weight)
+        except ValueError as exc:
+            raise ValueError(f"invalid fault mix entry: {pair}") from exc
+        if weight < 0 or kind in mix:
+            raise ValueError(f"invalid or duplicate fault mix entry: {pair}")
+        mix[kind] = weight
+    if not mix or sum(mix.values()) <= 0:
+        raise ValueError("fault mix must have a positive total weight")
+    return mix
+
+
+def _fault_mix_config(value: str | None) -> dict[str, float]:
+    mix = _parse_fault_mix(value) or DEFAULT_FAULT_MIX
+    return {
+        kind.value: weight
+        for kind, weight in sorted(mix.items(), key=lambda item: item[0].value)
+    }
 
 
 def _manifest_is_synthetic(path: Path) -> bool:

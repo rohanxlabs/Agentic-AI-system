@@ -3,11 +3,13 @@
 import json
 
 from evals.models import EvalTask, GraderKind
-from llm.base import DEFAULT_MODEL, LLMResponse
+from llm.base import DEFAULT_MODEL, LLMResponse, ToolCallRequest
 from llm.fake import ScriptedLLM
 
 
-def scripted_llm(task: EvalTask, model: str = DEFAULT_MODEL) -> ScriptedLLM:
+def scripted_llm(
+    task: EvalTask, model: str = DEFAULT_MODEL, *, exercise_tools: bool = False
+) -> ScriptedLLM:
     """Make an explicit fake plan and final answer from the task contract."""
     steps_count = 1 if task.tier == 1 else 2
     steps = [
@@ -23,6 +25,8 @@ def scripted_llm(task: EvalTask, model: str = DEFAULT_MODEL) -> ScriptedLLM:
         _response(json.dumps({"steps": steps}, separators=(",", ":")), model)
     ]
     for index in range(steps_count):
+        if exercise_tools and task.allowed_tools:
+            outputs.append(_tool_call(task.allowed_tools[0], f"s{index + 1}", model))
         outputs.append(_response(f"Synthetic evidence for step {index + 1}.", model))
         outputs.append(
             _response(
@@ -33,6 +37,28 @@ def scripted_llm(task: EvalTask, model: str = DEFAULT_MODEL) -> ScriptedLLM:
                 model,
             )
         )
+    answer, answerable = synthetic_answer(task)
+    outputs.append(
+        _response(
+            json.dumps(
+                {"answer": answer, "answerable": answerable, "confidence": 0.8},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+            model,
+        )
+    )
+    return ScriptedLLM(outputs, model=model, temperature=0.3)
+
+
+def scripted_plain_llm(
+    task: EvalTask, model: str = DEFAULT_MODEL, *, exercise_tools: bool = False
+) -> ScriptedLLM:
+    """Script plain-mode executor evidence followed by the shared synthesis."""
+    outputs: list[LLMResponse] = []
+    if exercise_tools and task.allowed_tools:
+        outputs.append(_tool_call(task.allowed_tools[0], "s1", model))
+    outputs.append(_response("Synthetic evidence for the plain step.", model))
     answer, answerable = synthetic_answer(task)
     outputs.append(
         _response(
@@ -75,3 +101,26 @@ def _synthetic_regex_match(pattern: str) -> str:
 
 def _response(text: str, model: str) -> LLMResponse:
     return LLMResponse(text=text, model=model, tokens_in=2, tokens_out=1)
+
+
+def _tool_call(tool: str, identifier: str, model: str) -> LLMResponse:
+    argument = {
+        "calculator": {"expression": "1+1"},
+        "sql_query": {"query": "SELECT 1 AS value"},
+        "kb_search": {"query": "shipping"},
+    }[str(tool)]
+    raw = json.dumps(argument, separators=(",", ":"))
+    return LLMResponse(
+        text=None,
+        model=model,
+        tool_calls=[
+            ToolCallRequest(
+                id=f"synthetic-{identifier}",
+                name=str(tool),
+                raw_arguments=raw,
+                parsed_arguments=argument,
+            )
+        ],
+        tokens_in=2,
+        tokens_out=1,
+    )

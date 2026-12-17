@@ -11,11 +11,13 @@ class LoopDetector:
     """Warn on the third identical tool call and stop the next repeat."""
 
     def __init__(self) -> None:
-        self._counts: dict[tuple[str, str], int] = {}
+        self._counts: dict[tuple[str, str, str], int] = {}
 
-    def observe(self, tool: str, arguments: dict[str, object]) -> str:
+    def observe(
+        self, tool: str, arguments: dict[str, object], *, step_id: str = ""
+    ) -> str:
         canonical = json.dumps(arguments, sort_keys=True, separators=(",", ":"))
-        key = (tool, canonical)
+        key = (step_id, tool, canonical)
         count = self._counts.get(key, 0) + 1
         self._counts[key] = count
         if count == 3:

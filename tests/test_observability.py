@@ -38,6 +38,12 @@ async def test_scripted_run_exports_span_tree_and_usage_from_spans(
                 tokens_in=5,
                 tokens_out=2,
             ),
+            LLMResponse(
+                text='{"answer":"The expression failed.","answerable":false,"confidence":0.3}',
+                model=DEFAULT_MODEL,
+                tokens_in=2,
+                tokens_out=2,
+            ),
         ]
     )
 
@@ -59,7 +65,7 @@ async def test_scripted_run_exports_span_tree_and_usage_from_spans(
     assert result.usage.tokens_in == sum(
         span["attributes"]["tokens_in"] for span in llm_spans
     )
-    assert result.usage.tokens_in == 8
+    assert result.usage.tokens_in == 10
     assert result.usage.cost_usd is None
 
     import api

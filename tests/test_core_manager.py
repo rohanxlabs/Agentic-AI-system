@@ -157,14 +157,172 @@ async def test_critic_provider_failure_defaults_to_accept_and_run_continues():
 
 @pytest.mark.asyncio
 async def test_plain_mode_skips_planner_and_critic():
-    llm = ScriptedLLM([_response("plain answer")])
+    llm = ScriptedLLM([_response("plain answer"), _final("plain answer")])
 
     result = await AgentManager(llm, mode="plain").run("direct task")
 
     assert result.status is RunStatus.SUCCESS
     assert result.answer == "plain answer"
-    assert len(llm.requests) == 1
+    assert len(llm.requests) == 2
     assert llm.requests[0]["json_mode"] is False
+    assert llm.requests[1]["json_mode"] is True
+
+
+@pytest.mark.asyncio
+async def test_plain_mode_uses_synthesis_json_answer_contract():
+    llm = ScriptedLLM(
+        [
+            _response("plain executor evidence"),
+            _response(
+                json.dumps(
+                    {
+                        "answer": "not answerable",
+                        "answerable": False,
+                        "confidence": 0.37,
+                    }
+                )
+            ),
+        ]
+    )
+
+    result = await AgentManager(llm, mode="plain").run("plain goal")
+
+    assert result.answer == "not answerable"
+    assert result.answerable is False
+    assert result.confidence == 0.37
+    assert len(llm.requests) == 2
+    assert llm.requests[-1]["json_mode"] is True
+
+
+@pytest.mark.asyncio
+async def test_always_revise_after_revision_limit_marks_critique_unresolved():
+    llm = ScriptedLLM(
+        [
+            _plan({"id": "s1", "description": "Step one"}),
+            _response("first result"),
+            _verdict("revise"),
+            _response("last revision result"),
+            _verdict("revise"),
+            _final("synthesized result"),
+        ]
+    )
+
+    result = await AgentManager(llm).run("always revise")
+
+    assert result.status is RunStatus.SUCCESS
+    assert result.steps[0].verdict.verdict == "revise"
+    assert result.steps[0].critique_unresolved is True
+
+
+@pytest.mark.asyncio
+async def test_final_synthesis_invalid_json_is_retried_once():
+    llm = ScriptedLLM(
+        [
+            _plan({"id": "s1", "description": "Step one"}),
+            _response("accepted evidence"),
+            _verdict(),
+            _response("not json"),
+            _final("repaired answer"),
+        ]
+    )
+
+    result = await AgentManager(llm).run("repair synthesis")
+
+    assert result.status is RunStatus.SUCCESS
+    assert result.answer == "repaired answer"
+    assert len(llm.requests) == 5
+    assert "return valid JSON only" in llm.requests[-1]["messages"][-1]["content"]
+
+
+@pytest.mark.asyncio
+async def test_final_synthesis_invalid_json_twice_returns_partial_evidence():
+    llm = ScriptedLLM(
+        [
+            _plan({"id": "s1", "description": "Step one"}),
+            _response("accepted evidence"),
+            _verdict(),
+            _response("not json"),
+            _response("still not json"),
+        ]
+    )
+
+    result = await AgentManager(llm).run("failed synthesis")
+
+    assert result.status is RunStatus.PARTIAL
+    assert result.failure_type is FailureType.LLM_FAILURE
+    assert result.answer == "accepted evidence"
+    assert result.answerable is None
+    assert result.confidence is None
+
+
+@pytest.mark.asyncio
+async def test_loop_stop_fails_only_step_skips_dependencies_and_runs_independent_step():
+    def repeated(call_id: str) -> LLMResponse:
+        return LLMResponse(
+            text=None,
+            model=DEFAULT_MODEL,
+            tool_calls=[
+                ToolCallRequest(
+                    id=call_id,
+                    name="calculator",
+                    raw_arguments='{"expression":"3+4"}',
+                    parsed_arguments={"expression": "3+4"},
+                )
+            ],
+        )
+
+    llm = ScriptedLLM(
+        [
+            _plan(
+                {"id": "s1", "description": "Loop", "allowed_tools": ["calculator"]},
+                {"id": "s2", "description": "Depends on s1", "depends_on": ["s1"]},
+                {
+                    "id": "s3",
+                    "description": "Independent",
+                    "allowed_tools": ["calculator"],
+                },
+            ),
+            repeated("loop-1"),
+            repeated("loop-2"),
+            repeated("loop-3"),
+            repeated("loop-4"),
+            repeated("independent-call"),
+            _response("independent result"),
+            _verdict(),
+            _final("answer from independent step"),
+        ]
+    )
+
+    result = await AgentManager(llm).run("loop only one step")
+
+    assert result.status is RunStatus.PARTIAL
+    assert result.failure_type is FailureType.LOOP_DETECTED
+    assert [step.status for step in result.steps] == ["failed", "skipped", "done"]
+    assert "Repeated tool call" in result.steps[0].result_summary
+    assert "dependency" in result.steps[1].result_summary.lower()
+    assert result.answer == "answer from independent step"
+
+
+@pytest.mark.asyncio
+async def test_plain_mode_loop_stop_ends_run_with_loop_detected():
+    repeated = [
+        LLMResponse(
+            text=None,
+            model=DEFAULT_MODEL,
+            tool_calls=[
+                ToolCallRequest(
+                    id=f"plain-loop-{index}",
+                    name="calculator",
+                    raw_arguments='{"expression":"5+6"}',
+                    parsed_arguments={"expression": "5+6"},
+                )
+            ],
+        )
+        for index in range(4)
+    ]
+    result = await AgentManager(ScriptedLLM(repeated), mode="plain").run("plain loop")
+
+    assert result.failure_type is FailureType.LOOP_DETECTED
 
 
 @pytest.mark.asyncio
@@ -184,6 +342,7 @@ async def test_plain_mode_completes_tool_task_without_planner_or_critic():
                 ],
             ),
             _response("42"),
+            _final("42"),
         ]
     )
 
@@ -192,8 +351,8 @@ async def test_plain_mode_completes_tool_task_without_planner_or_critic():
     assert result.status is RunStatus.SUCCESS
     assert result.answer == "42"
     assert result.usage.tool_calls == 1
-    assert len(llm.requests) == 2
-    assert all(request["json_mode"] is False for request in llm.requests)
+    assert len(llm.requests) == 3
+    assert [request["json_mode"] for request in llm.requests] == [False, False, True]
 
 
 @pytest.mark.asyncio
@@ -229,7 +388,7 @@ async def test_loop_detector_warns_then_ends_repeated_tool_step():
     )
     result = await AgentManager(llm).run("repeat calculator call")
 
-    assert result.status is RunStatus.FAILED
+    assert result.status is RunStatus.PARTIAL
     assert result.failure_type is FailureType.LOOP_DETECTED
     assert result.usage.tool_calls == 4
 

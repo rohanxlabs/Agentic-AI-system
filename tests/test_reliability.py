@@ -25,6 +25,42 @@ def test_breaker_opens_after_three_failures_and_half_opens_after_cooldown():
     assert breaker.allow("calculator")
 
 
+@pytest.mark.parametrize(
+    "error_type",
+    [
+        ToolErrorType.EMPTY_RESULT,
+        ToolErrorType.INVALID_ARGS,
+        ToolErrorType.NOT_ALLOWED,
+        ToolErrorType.NON_FINITE,
+        ToolErrorType.LOOP_DETECTED,
+        ToolErrorType.CIRCUIT_OPEN,
+    ],
+)
+def test_breaker_ignores_non_health_failures(error_type):
+    breaker = CircuitBreaker(failure_threshold=3)
+    for _ in range(3):
+        breaker.record("calculator", ToolResult(ok=False, error_type=error_type))
+    assert breaker.allow("calculator")
+
+
+def test_breaker_neutral_failures_do_not_reset_health_failure_count():
+    breaker = CircuitBreaker(failure_threshold=3)
+    timeout = ToolResult(ok=False, error_type=ToolErrorType.TIMEOUT)
+    breaker.record("calculator", timeout)
+    breaker.record(
+        "calculator", ToolResult(ok=False, error_type=ToolErrorType.EMPTY_RESULT)
+    )
+    breaker.record(
+        "calculator", ToolResult(ok=False, error_type=ToolErrorType.INVALID_ARGS)
+    )
+    breaker.record("calculator", timeout)
+    breaker.record(
+        "calculator", ToolResult(ok=False, error_type=ToolErrorType.CIRCUIT_OPEN)
+    )
+    breaker.record("calculator", timeout)
+    assert not breaker.allow("calculator")
+
+
 def test_loop_detector_warns_on_third_identical_call_and_stops_on_fourth():
     detector = LoopDetector()
     args = {"expression": "2 + 2"}

@@ -8,7 +8,7 @@ import os
 import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
@@ -111,7 +111,9 @@ async def verify_api_key(request: Request) -> None:
     if not settings.api_auth_key:
         return
     api_key = request.headers.get("X-API-Key", "")
-    if not hmac.compare_digest(api_key, settings.api_auth_key):
+    if not hmac.compare_digest(
+        api_key.encode("utf-8"), settings.api_auth_key.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
@@ -304,6 +306,7 @@ async def run_system_stream(
 
     async def event_generator():
         session["status"] = "running"
+        last_event: dict[str, Any] | None = None
         try:
             manager = _build_manager(
                 session["stm"], session["ltm"], run_request.enable_tools
@@ -315,6 +318,7 @@ async def run_system_stream(
                 allowed_tools=None if run_request.enable_tools else [],
                 memory_snippets=memories,
             ):
+                last_event = event
                 if event.get("type") == "run_end":
                     run_result = RunResult.model_validate(event["data"]["result"])
                     await _save_accepted_summaries(session, goal, run_result)
@@ -329,12 +333,16 @@ async def run_system_stream(
         except LLMError as exc:
             session["status"] = "error"
             logger.error("LLM error in /run/stream: %s", exc)
-            yield f"data: {json.dumps({'type': 'error', 'error_id': str(uuid4()), 'message': 'Agent provider error'})}\n\n"
+            error_event = _stream_error_event(
+                last_event, "Agent provider error", str(uuid4())
+            )
+            yield f"data: {json.dumps(error_event)}\n\n"
         except Exception:
             session["status"] = "error"
             error_id = str(uuid4())
             logger.exception("Unexpected error in /run/stream (%s)", error_id)
-            yield f"data: {json.dumps({'type': 'error', 'error_id': error_id, 'message': 'Agent run failed'})}\n\n"
+            error_event = _stream_error_event(last_event, "Agent run failed", error_id)
+            yield f"data: {json.dumps(error_event)}\n\n"
         finally:
             if session.get("status") == "running":
                 session["status"] = "cancelled"
@@ -346,6 +354,20 @@ async def run_system_stream(
         media_type="text/event-stream",
         headers={"X-Session-ID": session_id},
     )
+
+
+def _stream_error_event(
+    last_event: dict[str, Any] | None, message: str, error_id: str
+) -> dict[str, Any]:
+    """Build an API-level error in the v2 event envelope and sequence."""
+    return {
+        "v": 2,
+        "seq": int(last_event["seq"]) + 1 if last_event is not None else 0,
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "run_id": last_event.get("run_id") if last_event else str(uuid4()),
+        "type": "error",
+        "data": {"error_id": error_id, "message": message},
+    }
 
 
 async def _memory_snippets(session: dict[str, Any], goal: str) -> list[str]:

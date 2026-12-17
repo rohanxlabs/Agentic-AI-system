@@ -5,6 +5,7 @@ tests run fast and free.
 """
 
 from unittest.mock import patch, MagicMock, AsyncMock
+import pytest
 from fastapi.testclient import TestClient
 
 from agents.models import RunResult, RunStatus, Usage
@@ -217,6 +218,53 @@ class TestStreamEndpoint:
         client = _make_client()
         resp = client.post("/run/stream", json={"goal": ""})
         assert resp.status_code == 400
+
+    def test_stream_error_uses_v2_envelope_and_continues_sequence(self):
+        mock_mgr = MagicMock()
+
+        async def stream():
+            yield {
+                "v": 2,
+                "seq": 0,
+                "ts": "now",
+                "run_id": "r1",
+                "type": "run_start",
+                "data": {},
+            }
+            yield {
+                "v": 2,
+                "seq": 1,
+                "ts": "now",
+                "run_id": "r1",
+                "type": "plan",
+                "data": {},
+            }
+            raise LLMError("secret provider detail")
+
+        mock_mgr.run_streaming.return_value = stream()
+        client = _make_client()
+        with patch("api._build_manager", return_value=mock_mgr):
+            response = client.post("/run/stream", json={"goal": "trigger"})
+        events = self._collect_events(response.text)
+        error = events[-1]
+        assert error["v"] == 2
+        assert error["seq"] == 2
+        assert error["run_id"] == "r1"
+        assert error["type"] == "error"
+        assert set(error["data"]) == {"error_id", "message"}
+
+
+@pytest.mark.asyncio
+async def test_non_ascii_api_key_returns_401(monkeypatch):
+    from dataclasses import replace
+    import api
+    import httpx
+
+    monkeypatch.setattr(api, "settings", replace(api.settings, api_auth_key="secret"))
+    transport = httpx.ASGITransport(app=api.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/tools", headers=[(b"X-API-Key", b"cl\xe9")])
+    assert response.status_code == 401
 
 
 # ── /sessions ─────────────────────────────────────────────────────────────────

@@ -77,6 +77,7 @@ async def test_stream_disconnect_cancels_manager_task(monkeypatch, tmp_path):
 
     store = SessionStore(enable_ltm=False, session_dir=tmp_path / "sessions")
     monkeypatch.setattr(api, "session_store", store)
+    session_id, _session = store.get_or_create()
     started = asyncio.Event()
     cancelled = asyncio.Event()
 
@@ -89,18 +90,44 @@ async def test_stream_disconnect_cancels_manager_task(monkeypatch, tmp_path):
             finally:
                 cancelled.set()
 
-    monkeypatch.setattr(api, "_build_manager", lambda *_args: HangingManager())
+    class CompletedManager:
+        async def run_streaming(self, *_args, **_kwargs):
+            result = _run_result()
+            yield {
+                "v": 2,
+                "seq": 0,
+                "ts": "now",
+                "run_id": result.run_id,
+                "type": "run_end",
+                "data": {"result": result.model_dump(mode="json")},
+            }
+
+    manager_count = 0
+
+    def manager_factory(*_args):
+        nonlocal manager_count
+        manager_count += 1
+        return HangingManager() if manager_count == 1 else CompletedManager()
+
+    monkeypatch.setattr(api, "_build_manager", manager_factory)
     transport = httpx.ASGITransport(app=api.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         request_task = asyncio.create_task(
-            client.post("/run/stream", json={"goal": "disconnect"})
+            client.post(
+                "/run/stream", json={"goal": "disconnect", "session_id": session_id}
+            )
         )
         await asyncio.wait_for(started.wait(), timeout=1)
         request_task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await request_task
 
-    assert cancelled.is_set()
+        assert cancelled.is_set()
+        response = await client.post(
+            "/run/stream", json={"goal": "after disconnect", "session_id": session_id}
+        )
+
+    assert response.status_code == 200
 
 
 def test_ready_is_false_without_an_api_key(monkeypatch):

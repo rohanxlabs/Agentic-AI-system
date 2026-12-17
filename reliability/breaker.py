@@ -4,7 +4,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from tools.result import ToolResult
+from tools.result import ToolErrorType, ToolResult
 
 
 @dataclass
@@ -45,6 +45,14 @@ class CircuitBreaker:
         if result.ok:
             circuit.failures = 0
             circuit.opened_at = None
+            circuit.probe_in_flight = False
+            return
+        if result.error_type not in {
+            ToolErrorType.TIMEOUT,
+            ToolErrorType.RATE_LIMITED,
+            ToolErrorType.UPSTREAM,
+            ToolErrorType.INTERNAL,
+        }:
             circuit.probe_in_flight = False
             return
         circuit.probe_in_flight = False

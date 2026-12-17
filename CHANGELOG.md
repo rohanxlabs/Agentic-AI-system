@@ -91,3 +91,11 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 - Added the owner-approved OpenTelemetry API, SDK, and optional OTLP exporter dependencies with reasons in `docs/decisions.md`.
 - Validation: Ruff check/format, mypy (`agents tools llm reliability observability evals`), and pytest passed: 219 tests. All tracing tests use `ScriptedLLM`; no provider or collector was contacted.
 - Report: [docs/m6-report.md](docs/m6-report.md).
+
+## M6.1 — Reliability hardening
+
+- Unified plain and full mode final synthesis, added one JSON repair attempt, and preserved accepted step evidence when synthesis fails.
+- Scoped repeated-call detection to each plan step and made loop stops fail one step, skip its dependents, and continue independent work.
+- Restricted circuit-breaker accounting to tool-health failures and recorded unresolved final critic verdicts.
+- Hardened byte-based API key comparison and emitted API stream errors in the sequenced SSE v2 envelope.
+- Added a pre-first-event disconnect regression; session locks were released, so the issue was not reproducible.

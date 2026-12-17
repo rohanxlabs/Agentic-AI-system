@@ -125,6 +125,7 @@ class StepRecord(BaseModel):
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
     revisions: int = 0
     verdict: Verdict | None = None
+    critique_unresolved: bool = False
 
 
 class RunResult(BaseModel):

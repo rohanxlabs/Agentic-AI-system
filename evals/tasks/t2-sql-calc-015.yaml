@@ -1,0 +1,21 @@
+{
+  "allowed_tools": [
+    "sql_query",
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.01,
+    "value": 5.36
+  },
+  "goal": "Find average line quantity for P-17 and add 1.",
+  "id": "t2-sql-calc-015",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "sql",
+    "calculator",
+    "dependency"
+  ],
+  "tier": 2
+}

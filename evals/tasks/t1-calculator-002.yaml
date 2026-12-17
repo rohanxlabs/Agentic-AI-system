@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.001,
+    "value": 13.0
+  },
+  "goal": "Start with the fixture's Pune employee count of 8, then add 5.",
+  "id": "t1-calculator-002",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "calculator"
+  ],
+  "tier": 1
+}

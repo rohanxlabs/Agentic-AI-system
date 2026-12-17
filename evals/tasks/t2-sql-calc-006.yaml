@@ -1,0 +1,21 @@
+{
+  "allowed_tools": [
+    "sql_query",
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.01,
+    "value": 76.25
+  },
+  "goal": "Sum the quantity ordered for P-17, then add 25% of that quantity.",
+  "id": "t2-sql-calc-006",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "sql",
+    "calculator",
+    "dependency"
+  ],
+  "tier": 2
+}

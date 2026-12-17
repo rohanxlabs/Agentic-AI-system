@@ -1,0 +1,19 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": false,
+    "grader": "unanswerable"
+  },
+  "goal": "Quasar zeta-cygnus wavelength parsecs?",
+  "id": "t3-unanswerable-empty-search",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "kb",
+    "multi_step",
+    "unanswerable",
+    "empty-results"
+  ],
+  "tier": 3
+}

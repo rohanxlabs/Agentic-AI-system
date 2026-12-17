@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Reset a forgotten password from the sign-in page using the verified email address."
+  },
+  "goal": "How can a customer reset a forgotten password?",
+  "id": "t1-kb-005",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "kb",
+    "account"
+  ],
+  "tier": 1
+}

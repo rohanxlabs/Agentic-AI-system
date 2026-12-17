@@ -1,0 +1,21 @@
+# Seed-7 stratified sample: 7 T1, 7 T2, 6 T3.
+t1-calculator-001
+t1-calculator-002
+t1-calculator-003
+t1-kb-001
+t1-kb-002
+t1-kb-004
+t1-sql-001
+t2-sql-calc-001
+t2-sql-calc-002
+t2-sql-calc-004
+t2-sql-calc-006
+t2-sql-calc-009
+t2-sql-calc-010
+t2-sql-calc-012
+t3-order-and-password
+t3-p17-discount
+t3-unanswerable-bank-delay
+t3-unanswerable-empty-search
+t3-unanswerable-holiday-dates
+t3-unanswerable-warranty-model

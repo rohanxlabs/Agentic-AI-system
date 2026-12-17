@@ -1,0 +1,21 @@
+{
+  "allowed_tools": [
+    "sql_query",
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.01,
+    "value": 31.0
+  },
+  "goal": "Sum the quantity ordered for P-08, then subtract 2.",
+  "id": "t2-sql-calc-007",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "sql",
+    "calculator",
+    "dependency"
+  ],
+  "tier": 2
+}

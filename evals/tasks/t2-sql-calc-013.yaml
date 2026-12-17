@@ -1,0 +1,21 @@
+{
+  "allowed_tools": [
+    "sql_query",
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.01,
+    "value": 7941.25
+  },
+  "goal": "Find revenue for Pune orders and divide it equally by 4.",
+  "id": "t2-sql-calc-013",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "sql",
+    "calculator",
+    "dependency"
+  ],
+  "tier": 2
+}

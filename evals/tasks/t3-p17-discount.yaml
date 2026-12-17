@@ -1,0 +1,22 @@
+{
+  "allowed_tools": [
+    "sql_query",
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.01,
+    "value": 137.25
+  },
+  "goal": "Find P-17's listed unit price and calculate its price after a 10% discount.",
+  "id": "t3-p17-discount",
+  "max_reasonable_steps": 5,
+  "tags": [
+    "sql",
+    "calculator",
+    "multi_step",
+    "unit-trap"
+  ],
+  "tier": 3
+}

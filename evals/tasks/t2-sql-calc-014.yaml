@@ -1,0 +1,21 @@
+{
+  "allowed_tools": [
+    "sql_query",
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.01,
+    "value": 66937.5
+  },
+  "goal": "Find the average Operations salary and calculate a 2% increase.",
+  "id": "t2-sql-calc-014",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "sql",
+    "calculator",
+    "dependency"
+  ],
+  "tier": 2
+}

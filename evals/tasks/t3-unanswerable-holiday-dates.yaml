@@ -1,0 +1,19 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": false,
+    "grader": "unanswerable"
+  },
+  "goal": "List the dates of public holidays when customer support is closed this year.",
+  "id": "t3-unanswerable-holiday-dates",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "kb",
+    "multi_step",
+    "unanswerable",
+    "missing-dates"
+  ],
+  "tier": 3
+}

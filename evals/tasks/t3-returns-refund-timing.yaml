@@ -1,0 +1,20 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Returns: unused items within 30 days. Refund submission: within five business days."
+  },
+  "goal": "Compare the unused-item return window with the approved-refund submission time. State both durations and their units.",
+  "id": "t3-returns-refund-timing",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "kb",
+    "multi_step",
+    "ambiguous-units",
+    "business-day-trap"
+  ],
+  "tier": 3
+}

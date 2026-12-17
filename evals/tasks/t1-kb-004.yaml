@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Hardware products include a one-year limited warranty for manufacturing defects."
+  },
+  "goal": "What warranty do hardware products include?",
+  "id": "t1-kb-004",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "kb",
+    "warranty"
+  ],
+  "tier": 1
+}

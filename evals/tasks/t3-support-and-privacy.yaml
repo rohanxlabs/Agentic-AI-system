@@ -1,0 +1,19 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Support hours: Monday through Friday, 9:00 to 17:00 India Standard Time. Do not send payment card numbers to support."
+  },
+  "goal": "Give the support team's weekday operating hours and one sensitive item customers must not send to support.",
+  "id": "t3-support-and-privacy",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "kb",
+    "multi_step",
+    "policy-chain"
+  ],
+  "tier": 3
+}

@@ -1,0 +1,20 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": false,
+    "grader": "unanswerable"
+  },
+  "goal": "What is the warranty duration for the Z-900 model specifically?",
+  "id": "t3-unanswerable-warranty-model",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "kb",
+    "multi_step",
+    "unanswerable",
+    "missing-model-detail",
+    "empty-results"
+  ],
+  "tier": 3
+}

@@ -1,0 +1,7 @@
+{
+  "label": "SYNTHETIC — NOT A RESULT",
+  "model": "llama-3.1-8b-instant",
+  "purpose": "Offline eval harness plumbing only; generated via ScriptedLLM and CassetteLLM record mode.",
+  "synthetic": true,
+  "temperature": 0.3
+}

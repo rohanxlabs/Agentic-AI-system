@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.001,
+    "value": 160.65
+  },
+  "goal": "Apply an 8% surcharge to the fixture's average hardware price of 148.75.",
+  "id": "t1-calculator-003",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "calculator"
+  ],
+  "tier": 1
+}

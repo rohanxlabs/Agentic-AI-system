@@ -1,0 +1,19 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": false,
+    "grader": "unanswerable"
+  },
+  "goal": "How many calendar days will a particular customer's bank take to post an approved refund?",
+  "id": "t3-unanswerable-bank-delay",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "kb",
+    "multi_step",
+    "unanswerable",
+    "bank-dependent"
+  ],
+  "tier": 3
+}

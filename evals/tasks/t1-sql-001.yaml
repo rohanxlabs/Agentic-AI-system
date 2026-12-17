@@ -1,0 +1,26 @@
+{
+  "allowed_tools": [
+    "sql_query"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "sql_result_equals",
+    "value": {
+      "columns": [
+        "value"
+      ],
+      "rows": [
+        {
+          "value": 120
+        }
+      ]
+    }
+  },
+  "goal": "How many orders are in the fixture database?",
+  "id": "t1-sql-001",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "sql"
+  ],
+  "tier": 1
+}

@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.001,
+    "value": 66875.0
+  },
+  "goal": "Add 1250 to the fixture's average Operations salary of 65625.0.",
+  "id": "t1-calculator-005",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "calculator"
+  ],
+  "tier": 1
+}

@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.001,
+    "value": 137.25
+  },
+  "goal": "For P-17, apply a 10% discount to its listed unit price of 152.5.",
+  "id": "t1-calculator-001",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "calculator"
+  ],
+  "tier": 1
+}

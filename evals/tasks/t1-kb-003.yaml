@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Express shipping takes 1 to 2 business days."
+  },
+  "goal": "How long does express shipping take?",
+  "id": "t1-kb-003",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "kb",
+    "shipping"
+  ],
+  "tier": 1
+}

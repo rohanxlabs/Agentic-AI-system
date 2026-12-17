@@ -1,0 +1,20 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Conflict: standard shipping is listed as 3 to 5 business days and 8 to 10 business days; express shipping is 1 to 2 business days."
+  },
+  "goal": "Two KB listings give different standard-shipping estimates. Identify the conflict and report both standard estimates plus the express range.",
+  "id": "t3-shipping-contrast",
+  "max_reasonable_steps": 4,
+  "tags": [
+    "kb",
+    "multi_step",
+    "conflicting-kb",
+    "contrasting-docs"
+  ],
+  "tier": 3
+}

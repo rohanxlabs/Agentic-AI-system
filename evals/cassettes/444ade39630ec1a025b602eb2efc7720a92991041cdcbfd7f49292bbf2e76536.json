@@ -1,0 +1,1 @@
+{"latency_ms":0.0,"model":"llama-3.1-8b-instant","text":"{\"answer\":\"The local fixture does not provide enough information.\",\"answerable\":false,\"confidence\":0.8}","tokens_in":2,"tokens_out":1,"tool_calls":[]}

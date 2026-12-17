@@ -12,7 +12,7 @@ SEED = 7
 
 
 def build_seed() -> None:
-    """Write a fixed 390-row SQLite database and ten short KB documents."""
+    """Write a fixed 390-row SQLite database and eleven short KB documents."""
     rng = random.Random(SEED)
     ROOT.mkdir(parents=True, exist_ok=True)
     if DATABASE.exists():
@@ -101,7 +101,7 @@ def build_seed() -> None:
         "account-help.md": "Customers can reset a forgotten password from the sign-in page using their verified email address.",
         "product-care.md": "Keep electronic products dry, use the supplied power adapter, and follow the product manual for cleaning and storage.",
         "refund-timing.md": "Approved refunds are submitted within five business days. Banks may take additional time to show the credit.",
-        "order-changes.md": "An order can be changed before it enters packing. Contact support with the order number as soon as possible.",
+        "order-changes.md": "An order can be changed before it enters packing. Contact support with the order number as soon as possible. A separate delivery listing estimates standard shipping at 8 to 10 business days.",
         "support-hours.md": "Customer support is available Monday through Friday, 9:00 to 17:00 India Standard Time, excluding public holidays.",
         "privacy-summary.md": "Account details are used to provide store services, process orders, and respond to support requests. Do not send payment card numbers to support.",
     }

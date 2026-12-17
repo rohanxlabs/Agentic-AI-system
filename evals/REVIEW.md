@@ -1,0 +1,19 @@
+# M7 knowledge-base task review
+
+Expected answers below were written from the cited local KB fixture documents. Each cited file currently has its cited content on line 1. For unanswerable tasks, the cited line is the closest relevant statement; it does not contain the requested missing detail. These are task definitions for owner review, not model results.
+
+| Task ID | Question | Expected answer | Source document + line |
+|---|---|---|---|
+| t1-kb-001 | How long may a customer return an unused item after delivery? | Unused items may be returned within 30 days of delivery. | [returns-policy.md:1](fixtures/kb/returns-policy.md#L1) |
+| t1-kb-002 | How long does standard shipping usually take? | Standard shipping usually takes 3 to 5 business days. | [shipping-policy.md:1](fixtures/kb/shipping-policy.md#L1) |
+| t1-kb-003 | How long does express shipping take? | Express shipping takes 1 to 2 business days. | [shipping-policy.md:1](fixtures/kb/shipping-policy.md#L1) |
+| t1-kb-004 | What warranty do hardware products include? | Hardware products include a one-year limited warranty for manufacturing defects. | [warranty-policy.md:1](fixtures/kb/warranty-policy.md#L1) |
+| t1-kb-005 | How can a customer reset a forgotten password? | Reset a forgotten password from the sign-in page using the verified email address. | [account-help.md:1](fixtures/kb/account-help.md#L1) |
+| t3-returns-refund-timing | Compare the unused-item return window with the approved-refund submission time. State both durations and their units. | Returns: unused items within 30 days. Refund submission: within five business days. | [returns-policy.md:1](fixtures/kb/returns-policy.md#L1); [refund-timing.md:1](fixtures/kb/refund-timing.md#L1) |
+| t3-shipping-contrast | Two KB listings give different standard-shipping estimates. Identify the conflict and report both standard estimates plus the express range. | Conflict: standard shipping is listed as 3 to 5 business days and 8 to 10 business days; express shipping is 1 to 2 business days. | [shipping-policy.md:1](fixtures/kb/shipping-policy.md#L1); [order-changes.md:1](fixtures/kb/order-changes.md#L1) |
+| t3-order-and-password | Summarize when an order can still be changed and how to reset a forgotten password. | Order changes are allowed before packing. Password resets use the sign-in page and a verified email address. | [order-changes.md:1](fixtures/kb/order-changes.md#L1); [account-help.md:1](fixtures/kb/account-help.md#L1) |
+| t3-support-and-privacy | Give the support team's weekday operating hours and one sensitive item customers must not send to support. | Support hours: Monday through Friday, 9:00 to 17:00 India Standard Time. Do not send payment card numbers to support. | [support-hours.md:1](fixtures/kb/support-hours.md#L1); [privacy-summary.md:1](fixtures/kb/privacy-summary.md#L1) |
+| t3-unanswerable-warranty-model | What is the warranty duration for the Z-900 model specifically? | Unanswerable: the KB states a general hardware warranty but does not identify a Z-900 model-specific duration. | [warranty-policy.md:1](fixtures/kb/warranty-policy.md#L1) |
+| t3-unanswerable-holiday-dates | List the dates of public holidays when customer support is closed this year. | Unanswerable: the support-hours document excludes public holidays but lists no holiday dates. | [support-hours.md:1](fixtures/kb/support-hours.md#L1) |
+| t3-unanswerable-empty-search | Quasar zeta-cygnus wavelength parsecs? | Unanswerable: the KB contains no matching document or information for this question. | No matching source document; expected empty KB search result. |
+| t3-unanswerable-bank-delay | How many calendar days will a particular customer's bank take to post an approved refund? | Unanswerable: banks may take additional time, but no customer-specific or exact calendar-day duration is given. | [refund-timing.md:1](fixtures/kb/refund-timing.md#L1) |

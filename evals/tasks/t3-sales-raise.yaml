@@ -1,0 +1,22 @@
+{
+  "allowed_tools": [
+    "sql_query",
+    "calculator"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "number_close",
+    "tolerance": 0.01,
+    "value": 68237.5
+  },
+  "goal": "Find the average Sales salary and calculate a 3% raise; report the resulting salary.",
+  "id": "t3-sales-raise",
+  "max_reasonable_steps": 5,
+  "tags": [
+    "sql",
+    "calculator",
+    "multi_step",
+    "unit-trap"
+  ],
+  "tier": 3
+}

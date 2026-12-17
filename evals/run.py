@@ -1,0 +1,282 @@
+"""Run deterministic task suites and write append-only JSONL records."""
+
+import argparse
+import asyncio
+import json
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from agents.manager import AgentManager
+from agents.models import RunResult
+from evals.graders import grade
+from evals.loader import load_tasks
+from evals.report import write_report
+from evals.selection import ids_from_file
+from evals.synthetic import scripted_llm
+from llm.base import DEFAULT_MODEL, LLMClient, LLMError
+from llm.cassette import CassetteLLM
+from llm.groq_client import GroqLLMClient
+
+ROOT = Path(__file__).resolve().parent
+RESULTS = ROOT / "results"
+CASSETTES = ROOT / "cassettes"
+RUN_LIVE_CASSETTES = ROOT / "cassettes" / "live"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--suite", choices=("smoke", "core20", "full40", "injection"), required=True
+    )
+    parser.add_argument("--mode", choices=("plain", "full"), default="full")
+    parser.add_argument("--reliability", choices=("on", "off"), default="on")
+    parser.add_argument("--fault-rate", type=float, default=0.0)
+    parser.add_argument("--trials", type=int, default=1)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--model", default=None)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--replay", action="store_true")
+    source.add_argument("--record", action="store_true")
+    parser.add_argument("--concurrency", type=int, default=2)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.trials < 1:
+        raise SystemExit("--trials must be at least 1")
+    if args.concurrency < 1:
+        raise SystemExit("--concurrency must be at least 1")
+    if not 0 <= args.fault_rate <= 1:
+        raise SystemExit("--fault-rate must be between 0 and 1")
+    if args.fault_rate:
+        raise SystemExit(
+            "fault injection is scheduled for M8; use --fault-rate 0 in M7"
+        )
+    if args.suite == "injection":
+        raise SystemExit("the injection suite is scheduled for M8")
+    if args.dry_run and args.record:
+        raise SystemExit("--dry-run and --record cannot be used together")
+    return asyncio.run(_run(args))
+
+
+async def _run(args: argparse.Namespace) -> int:
+    tasks = load_tasks()
+    if args.suite == "smoke":
+        ids = ids_from_file("smoke_ids.txt")
+    elif args.suite == "core20":
+        ids = ids_from_file("core20_ids.txt")
+    else:
+        ids = [task.id for task in tasks]
+    by_id = {task.id: task for task in tasks}
+    missing = sorted(set(ids) - set(by_id))
+    if missing:
+        raise ValueError(f"suite references unknown task IDs: {missing}")
+    selected = [by_id[task_id] for task_id in ids]
+    model = args.model or DEFAULT_MODEL
+    synthetic_manifest = _manifest_is_synthetic(CASSETTES / "manifest.json")
+    synthetic = bool(args.dry_run or (args.replay and synthetic_manifest))
+    output_dir = _output_dir(args, synthetic)
+    runs_file = output_dir / "runs.jsonl"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    completed: set[tuple[str, int]] = set()
+    if args.resume and runs_file.exists():
+        for row in _read_existing(runs_file):
+            expected_config = {
+                "suite": args.suite,
+                "mode": args.mode,
+                "reliability": args.reliability,
+                "fault_rate": args.fault_rate,
+                "seed": args.seed,
+                "model": model,
+                "concurrency": args.concurrency,
+            }
+            if row.get("config") != expected_config:
+                raise ValueError("--resume configuration does not match existing JSONL")
+            completed.add((str(row.get("task_id")), int(row.get("trial", 0))))
+    elif runs_file.exists():
+        raise FileExistsError(
+            f"append-only run file already exists: {runs_file}; use --resume"
+        )
+
+    semaphore = asyncio.Semaphore(args.concurrency)
+    jobs = [
+        (task, trial)
+        for task in selected
+        for trial in range(1, args.trials + 1)
+        if (task.id, trial) not in completed
+    ]
+
+    async def bounded(task, trial):
+        async with semaphore:
+            return await _execute_one(
+                task,
+                trial,
+                args,
+                model,
+                synthetic,
+            )
+
+    rows = await asyncio.gather(*(bounded(task, trial) for task, trial in jobs))
+    if rows:
+        with runs_file.open("a", encoding="utf-8", newline="\n") as stream:
+            for row in rows:
+                stream.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+    if not runs_file.exists() or not runs_file.stat().st_size:
+        raise ValueError("no task runs were available to report")
+    sha = _git_sha()
+    summary_path, report_path = write_report(
+        runs_file, output_dir, suite=args.suite, git_sha=sha, model=model
+    )
+    total = len(_read_existing(runs_file))
+    passed = sum(
+        bool(row.get("grader", {}).get("passed")) for row in _read_existing(runs_file)
+    )
+    print(f"Suite {args.suite}: {passed}/{total} graded runs passed")
+    if synthetic:
+        print("SYNTHETIC — NOT A RESULT (scripted cassette/dry-run plumbing only)")
+    print(f"Runs: {runs_file}")
+    print(f"Summary: {summary_path}")
+    print(f"Report: {report_path}")
+    return 0 if passed == total else 1
+
+
+async def _execute_one(
+    task, trial: int, args, model: str, synthetic: bool
+) -> dict[str, Any]:
+    client: LLMClient
+    if args.dry_run:
+        client = scripted_llm(task, model)
+    elif args.replay:
+        client = CassetteLLM(
+            cassette_dir=CASSETTES,
+            mode="replay",
+            model=model,
+            temperature=0.3,
+        )
+    elif args.record:
+        client = CassetteLLM(
+            GroqLLMClient(model=model),
+            cassette_dir=RUN_LIVE_CASSETTES,
+            mode="record",
+            model=model,
+            temperature=0.3,
+        )
+    else:
+        client = GroqLLMClient(model=model)
+    manager = AgentManager(
+        client,
+        mode=args.mode,
+        reliability=args.reliability == "on",
+    )
+    events: list[dict[str, Any]] = []
+    try:
+        async for event in manager.run_streaming(
+            task.goal,
+            allowed_tools=[str(name) for name in task.allowed_tools],
+        ):
+            events.append(event)
+        final_event = next(
+            event for event in reversed(events) if event.get("type") == "run_end"
+        )
+        result = RunResult.model_validate(final_event["data"]["result"])
+        grade_result = grade(result.answer, result.answerable, task.expected)
+        return {
+            "task_id": task.id,
+            "trial": trial,
+            "config": {
+                "suite": args.suite,
+                "mode": args.mode,
+                "reliability": args.reliability,
+                "fault_rate": args.fault_rate,
+                "seed": args.seed,
+                "model": model,
+                "concurrency": args.concurrency,
+            },
+            "run_result": result.model_dump(mode="json"),
+            "grader": {"passed": grade_result.passed, "reason": grade_result.reason},
+            "trace_id": result.trace_id,
+            "injection_suspected": manager.injection_suspected,
+            "critic_parse_errors": sum(
+                event.get("type") == "critic_parse_error" for event in events
+            ),
+            "synthetic": synthetic,
+        }
+    except (LLMError, Exception) as exc:
+        return {
+            "task_id": task.id,
+            "trial": trial,
+            "config": {
+                "suite": args.suite,
+                "mode": args.mode,
+                "reliability": args.reliability,
+                "fault_rate": args.fault_rate,
+                "seed": args.seed,
+                "model": model,
+                "concurrency": args.concurrency,
+            },
+            "run_result": None,
+            "grader": {"passed": False, "reason": f"run failed: {type(exc).__name__}"},
+            "failure_type": "LLM_FAILURE" if isinstance(exc, LLMError) else "INTERNAL",
+            "trace_id": None,
+            "injection_suspected": manager.injection_suspected,
+            "critic_parse_errors": 0,
+            "synthetic": synthetic,
+        }
+
+
+def _manifest_is_synthetic(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return False
+    return manifest.get("synthetic") is True
+
+
+def _output_dir(args: argparse.Namespace, synthetic: bool) -> Path:
+    root = RESULTS / "tmp" if synthetic else RESULTS
+    prefix = f"{args.suite}-{args.mode}-seed{args.seed}-"
+    if args.resume:
+        matches = sorted(root.glob(f"{prefix}*/runs.jsonl"))
+        if matches:
+            return matches[-1].parent
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return root / f"{prefix}{stamp}"
+
+
+def _read_existing(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows = []
+    for line_number, line in enumerate(
+        path.read_text(encoding="utf-8").splitlines(), 1
+    ):
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"invalid append-only JSONL at {path}:{line_number}"
+            ) from exc
+    return rows
+
+
+def _git_sha() -> str:
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

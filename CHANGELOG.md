@@ -92,6 +92,15 @@ Checks: `scripts/check.sh` passed on Python 3.11.9; 122 tests passed.
 - Validation: Ruff check/format, mypy (`agents tools llm reliability observability evals`), and pytest passed: 219 tests. All tracing tests use `ScriptedLLM`; no provider or collector was contacted.
 - Report: [docs/m6-report.md](docs/m6-report.md).
 
+## M7 — Eval harness and task suite (GATE-3)
+
+- Added a pydantic task schema and dependency-free JSON-compatible YAML loader, six answer-only graders, deterministic SQL/calculator task generation, and the 40-task T1/T2/T3 suite.
+- Added KB task source review in `evals/REVIEW.md`, a fixed seed-7 core20 sample, and a 3/4/3 smoke selection.
+- Added the CLI runner, append-only/resumable JSONL runs, Wilson 95% reporting, and freeze hash tooling. The owner-approved freeze write step was not run; `evals/FROZEN.sha256` is absent.
+- Added committed scripted smoke cassettes marked `SYNTHETIC — NOT A RESULT`; offline replay is part of pytest.
+- Validation: `python -m evals.validate` passed (40 tasks; 15/15/10; 4 unanswerable; all grader self-tests passed). Smoke replay passed 10/10 as plumbing only. Full M7 checks: 250 tests passed.
+- GATE-3 report: [docs/m7-gate-report.md](docs/m7-gate-report.md). Owner review is required before freezing the suite.
+
 ## M6.1 — Reliability hardening
 
 - Unified plain and full mode final synthesis, added one JSON repair attempt, and preserved accepted step evidence when synthesis fails.

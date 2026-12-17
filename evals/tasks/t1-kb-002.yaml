@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Standard shipping usually takes 3 to 5 business days."
+  },
+  "goal": "How long does standard shipping usually take?",
+  "id": "t1-kb-002",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "kb",
+    "shipping"
+  ],
+  "tier": 1
+}

@@ -1,0 +1,26 @@
+{
+  "allowed_tools": [
+    "sql_query"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "sql_result_equals",
+    "value": {
+      "columns": [
+        "value"
+      ],
+      "rows": [
+        {
+          "value": 20
+        }
+      ]
+    }
+  },
+  "goal": "How many distinct employees placed orders in Mumbai?",
+  "id": "t1-sql-005",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "sql"
+  ],
+  "tier": 1
+}

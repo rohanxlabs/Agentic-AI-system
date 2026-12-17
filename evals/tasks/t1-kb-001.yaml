@@ -1,0 +1,18 @@
+{
+  "allowed_tools": [
+    "kb_search"
+  ],
+  "expected": {
+    "answerable": true,
+    "grader": "exact",
+    "value": "Unused items may be returned within 30 days of delivery."
+  },
+  "goal": "How long may a customer return an unused item after delivery?",
+  "id": "t1-kb-001",
+  "max_reasonable_steps": 2,
+  "tags": [
+    "kb",
+    "returns"
+  ],
+  "tier": 1
+}

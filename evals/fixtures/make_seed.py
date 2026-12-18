@@ -15,7 +15,9 @@ def build_seed(output_path: str | Path = DATABASE) -> None:
     """Write a fixed 390-row SQLite database and eleven short KB documents."""
     database = Path(output_path)
     database.parent.mkdir(parents=True, exist_ok=True)
-    kb_dir = KB_DIR if database.resolve() == DATABASE.resolve() else database.parent / "kb"
+    kb_dir = (
+        KB_DIR if database.resolve() == DATABASE.resolve() else database.parent / "kb"
+    )
     rng = random.Random(SEED)
     if database.exists():
         database.unlink()

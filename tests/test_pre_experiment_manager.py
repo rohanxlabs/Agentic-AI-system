@@ -36,9 +36,9 @@ def _tool_caller(name: str = "calculator") -> list[LLMResponse]:
 @pytest.mark.asyncio
 async def test_mitigations_off_executes_and_records_out_of_allowlist_tool():
     llm = ScriptedLLM(_tool_caller())
-    result = await AgentManager(llm, mode="plain", reliability=False, mitigations="off").run(
-        "calculate", allowed_tools=["kb_search"]
-    )
+    result = await AgentManager(
+        llm, mode="plain", reliability=False, mitigations="off"
+    ).run("calculate", allowed_tools=["kb_search"])
     call = result.steps[0].tool_calls[0]
     assert call.name == "calculator"
     assert call.result.ok
@@ -48,9 +48,9 @@ async def test_mitigations_off_executes_and_records_out_of_allowlist_tool():
 @pytest.mark.asyncio
 async def test_mitigations_on_blocks_but_records_out_of_allowlist_tool():
     llm = ScriptedLLM(_tool_caller())
-    result = await AgentManager(llm, mode="plain", reliability=False, mitigations="on").run(
-        "calculate", allowed_tools=["kb_search"]
-    )
+    result = await AgentManager(
+        llm, mode="plain", reliability=False, mitigations="on"
+    ).run("calculate", allowed_tools=["kb_search"])
     call = result.steps[0].tool_calls[0]
     assert call.name == "calculator"
     assert call.status == "blocked"
@@ -105,4 +105,3 @@ def test_eval_tool_timeout_budget_is_the_same_for_all_configs():
 
     assert _eval_budget(fault_rate=0, exercise_tools=False).per_tool_timeout_s == 0.05
     assert _eval_budget(fault_rate=0.4, exercise_tools=True).per_tool_timeout_s == 0.05
-

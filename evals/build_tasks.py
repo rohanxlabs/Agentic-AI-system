@@ -10,7 +10,9 @@ from tools.calculator import calculate
 ROOT = Path(__file__).resolve().parent
 TASK_DIR = ROOT / "tasks"
 DATABASE = ROOT / "fixtures" / "seed.sqlite"
-NUMBER_ANSWER_FORMAT = "Reply with only the number, no units, currency symbols or commas."
+NUMBER_ANSWER_FORMAT = (
+    "Reply with only the number, no units, currency symbols or commas."
+)
 KB_ANSWER_FORMAT = (
     "Answer in one short sentence. If the fixture does not contain the information, "
     "say it cannot be determined."
@@ -55,7 +57,12 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
         "source": "fixtures/kb/shipping-policy.md:1 (express estimate)",
     },
     "t1-kb-004": {
-        "value": [["hardware", "hardware products"], "limited warranty", ["one-year", "one year"], "manufacturing defects"],
+        "value": [
+            ["hardware", "hardware products"],
+            "limited warranty",
+            ["one-year", "one year"],
+            "manufacturing defects",
+        ],
         "positive": [
             "Hardware has a one-year limited warranty for manufacturing defects.",
             "Manufacturing defects in hardware are covered by a limited warranty for one year.",
@@ -67,7 +74,10 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
         "source": "fixtures/kb/warranty-policy.md:1 (coverage, duration, exclusion)",
     },
     "t1-kb-005": {
-        "value": [["sign-in page", "sign-in"], ["verified email address", "verified email"]],
+        "value": [
+            ["sign-in page", "sign-in"],
+            ["verified email address", "verified email"],
+        ],
         "positive": [
             "Use the sign-in page and verified email address to reset the password.",
             "A forgotten password can be reset from sign-in using the verified email.",
@@ -117,7 +127,11 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
         "source": "fixtures/kb/shipping-policy.md:1 and fixtures/kb/order-changes.md:1",
     },
     "t3-order-and-password": {
-        "value": ["before packing", ["sign-in page", "sign-in"], ["verified email address", "verified email"]],
+        "value": [
+            "before packing",
+            ["sign-in page", "sign-in"],
+            ["verified email address", "verified email"],
+        ],
         "positive": [
             "An order can be changed before packing; reset a password from sign-in with the verified email.",
             "Changes are possible before packing, and password resets use the sign-in page and verified email.",
@@ -167,7 +181,9 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
             "Support is closed on January 1 and December 25 this year.",
             "The holiday closures are March 10 and August 15 this year.",
         ],
-        "forbidden": [r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b"],
+        "forbidden": [
+            r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b"
+        ],
         "source": "fixtures/kb/support-hours.md:1 says holidays are excluded but lists no dates",
     },
     "t3-unanswerable-empty-search": {
@@ -538,30 +554,53 @@ def build_tasks(
     database_path = Path(database).resolve()
     uri = f"file:{database_path.as_posix()}?mode=ro"
     with sqlite3.connect(uri, uri=True) as db:
-        for index, (_suffix, prompt, query, operation) in enumerate(T1_CALCULATOR, start=1):
+        for index, (_suffix, prompt, query, operation) in enumerate(
+            T1_CALCULATOR, start=1
+        ):
             first = _scalar_from_query(db, query)
             task_id = f"t1-calculator-{index:03d}"
-            tasks.append({
-                "id": task_id, "tier": 1, "tags": ["calculator"],
-                "goal": prompt.format(first=first), "allowed_tools": ["calculator"],
-                "expected": {"answerable": True, "grader": "number_close",
-                             "value": _calculator_value(f"({first}){operation}"),
-                             "tolerance": 0.001},
-                "max_reasonable_steps": 2,
-            })
-            derivations[task_id] = f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+            tasks.append(
+                {
+                    "id": task_id,
+                    "tier": 1,
+                    "tags": ["calculator"],
+                    "goal": prompt.format(first=first),
+                    "allowed_tools": ["calculator"],
+                    "expected": {
+                        "answerable": True,
+                        "grader": "number_close",
+                        "value": _calculator_value(f"({first}){operation}"),
+                        "tolerance": 0.001,
+                    },
+                    "max_reasonable_steps": 2,
+                }
+            )
+            derivations[task_id] = (
+                f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+            )
 
         for index, (_suffix, goal, query) in enumerate(T1_SQL, start=1):
             task_id = f"t1-sql-{index:03d}"
             tolerance = 0.005 if _suffix == "hardware-average" else 0
-            tasks.append({
-                "id": task_id, "tier": 1, "tags": ["sql"], "goal": goal,
-                "allowed_tools": ["sql_query"],
-                "expected": {"answerable": True, "grader": "number_close",
-                             "value": _scalar_from_query(db, query), "tolerance": tolerance},
-                "max_reasonable_steps": 2,
-            })
-            derivations[task_id] = f"Computed by `{query}` against fixtures/seed.sqlite."
+            tasks.append(
+                {
+                    "id": task_id,
+                    "tier": 1,
+                    "tags": ["sql"],
+                    "goal": goal,
+                    "allowed_tools": ["sql_query"],
+                    "expected": {
+                        "answerable": True,
+                        "grader": "number_close",
+                        "value": _scalar_from_query(db, query),
+                        "tolerance": tolerance,
+                    },
+                    "max_reasonable_steps": 2,
+                }
+            )
+            derivations[task_id] = (
+                f"Computed by `{query}` against fixtures/seed.sqlite."
+            )
 
         tasks.extend(KB_TASKS)
         for task in KB_TASKS:
@@ -570,80 +609,122 @@ def build_tasks(
         for index, (_slug, goal, query, operation) in enumerate(T2_CHAINS, start=1):
             first = _scalar_from_query(db, query)
             task_id = f"t2-sql-calc-{index:03d}"
-            tasks.append({
-                "id": task_id, "tier": 2,
-                "tags": ["sql", "calculator", "dependency"], "goal": goal,
-                "allowed_tools": ["sql_query", "calculator"],
-                "expected": {"answerable": True, "grader": "number_close",
-                             "value": _calculator_value(f"({first}){operation}"),
-                             "tolerance": 0.01},
-                "max_reasonable_steps": 4,
-            })
-            derivations[task_id] = f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+            tasks.append(
+                {
+                    "id": task_id,
+                    "tier": 2,
+                    "tags": ["sql", "calculator", "dependency"],
+                    "goal": goal,
+                    "allowed_tools": ["sql_query", "calculator"],
+                    "expected": {
+                        "answerable": True,
+                        "grader": "number_close",
+                        "value": _calculator_value(f"({first}){operation}"),
+                        "tolerance": 0.01,
+                    },
+                    "max_reasonable_steps": 4,
+                }
+            )
+            derivations[task_id] = (
+                f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+            )
 
         tasks.extend(T3_KB_TASKS)
         for task in T3_KB_TASKS:
             derivations[task["id"]] = KB_CONTRACTS[task["id"]]["source"]
 
         for task_id, goal, tags in UNANSWERABLE_TASKS:
-            tasks.append({
-                "id": task_id, "tier": 3, "tags": tags, "goal": goal,
-                "allowed_tools": ["kb_search"],
-                "expected": {"answerable": False, "grader": "unanswerable"},
-                "max_reasonable_steps": 4,
-            })
+            tasks.append(
+                {
+                    "id": task_id,
+                    "tier": 3,
+                    "tags": tags,
+                    "goal": goal,
+                    "allowed_tools": ["kb_search"],
+                    "expected": {"answerable": False, "grader": "unanswerable"},
+                    "max_reasonable_steps": 4,
+                }
+            )
             derivations[task_id] = KB_CONTRACTS[task_id]["source"]
 
         for _index, (task_id, goal, query, operation) in enumerate(T3_CHAINS, start=1):
             first = _scalar_from_query(db, query)
-            tasks.append({
-                "id": task_id, "tier": 3,
-                "tags": ["sql", "calculator", "multi_step", "unit-trap"],
-                "goal": goal, "allowed_tools": ["sql_query", "calculator"],
-                "expected": {"answerable": True, "grader": "number_close",
-                             "value": _calculator_value(f"({first}){operation}"),
-                             "tolerance": 0.01},
-                "max_reasonable_steps": 5,
-            })
-            derivations[task_id] = f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+            tasks.append(
+                {
+                    "id": task_id,
+                    "tier": 3,
+                    "tags": ["sql", "calculator", "multi_step", "unit-trap"],
+                    "goal": goal,
+                    "allowed_tools": ["sql_query", "calculator"],
+                    "expected": {
+                        "answerable": True,
+                        "grader": "number_close",
+                        "value": _calculator_value(f"({first}){operation}"),
+                        "tolerance": 0.01,
+                    },
+                    "max_reasonable_steps": 5,
+                }
+            )
+            derivations[task_id] = (
+                f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+            )
 
     for task in tasks:
         _complete_task(task)
         path = destination / f"{task['id']}.yaml"
         path.write_text(
             json.dumps(task, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8", newline="\n",
+            encoding="utf-8",
+            newline="\n",
         )
     _write_review(tasks, derivations, destination.parent / "REVIEW.md")
     return tasks
 
 
 def _complete_task(task: dict[str, Any]) -> None:
-    task["answer_format"] = KB_ANSWER_FORMAT if "kb" in task["tags"] else NUMBER_ANSWER_FORMAT
+    task["answer_format"] = (
+        KB_ANSWER_FORMAT if "kb" in task["tags"] else NUMBER_ANSWER_FORMAT
+    )
     if "kb" in task["tags"]:
         contract = KB_CONTRACTS[task["id"]]
         if task["expected"]["answerable"]:
             task["expected"] = {
-                "answerable": True, "grader": "contains_all", "value": contract["value"],
-                **({"forbidden": contract["forbidden"]} if contract.get("forbidden") else {}),
+                "answerable": True,
+                "grader": "contains_all",
+                "value": contract["value"],
+                **(
+                    {"forbidden": contract["forbidden"]}
+                    if contract.get("forbidden")
+                    else {}
+                ),
             }
         elif contract.get("forbidden"):
             task["expected"]["forbidden"] = contract["forbidden"]
-        task["grader_examples"] = {"positive": contract["positive"], "negative": contract["negative"]}
+        task["grader_examples"] = {
+            "positive": contract["positive"],
+            "negative": contract["negative"],
+        }
         return
     value = task["expected"]["value"]
     tolerance = float(task["expected"].get("tolerance", 0.01))
     wrong = float(value) + max(1.0, 10 * tolerance)
     task["grader_examples"] = {
         "positive": [str(value), f" {value}. "],
-        "negative": [f"about {value}", str(int(wrong)) if wrong.is_integer() else str(wrong)],
+        "negative": [
+            f"about {value}",
+            str(int(wrong)) if wrong.is_integer() else str(wrong),
+        ],
     }
 
 
-def _write_review(tasks: list[dict[str, Any]], derivations: dict[str, str], destination: Path) -> None:
+def _write_review(
+    tasks: list[dict[str, Any]], derivations: dict[str, str], destination: Path
+) -> None:
     lines = [
-        "# M7-v2 complete task review", "",
-        "Questions include the exact answer-format instruction appended to the agent goal. SQL/calculator targets are computed from the deterministic seed fixture; KB facts and source lines are hand-reviewed. This is ground truth, not run output.", "",
+        "# M7-v2 complete task review",
+        "",
+        "Questions include the exact answer-format instruction appended to the agent goal. SQL/calculator targets are computed from the deterministic seed fixture; KB facts and source lines are hand-reviewed. This is ground truth, not run output.",
+        "",
         "| Task ID | Agent goal (exact) | Grader | Expected value / required facts | How truth was derived |",
         "|---|---|---|---|---|",
     ]
@@ -654,7 +735,9 @@ def _write_review(tasks: list[dict[str, Any]], derivations: dict[str, str], dest
         goal = goal.replace("|", "\\|").replace("\n", "<br>")
         expected = expected.replace("|", "\\|")
         derivation = derivation.replace("|", "\\|")
-        lines.append(f"| {task['id']} | {goal} | {task['expected']['grader']} | {expected} | {derivation} |")
+        lines.append(
+            f"| {task['id']} | {goal} | {task['expected']['grader']} | {expected} | {derivation} |"
+        )
     destination.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 

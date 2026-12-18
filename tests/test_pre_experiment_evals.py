@@ -20,7 +20,9 @@ def test_number_grader_normalizes_full_numeric_answers_only():
         "tolerance": 0,
     }
     for answer in ("16.5", " 16.5. ", "$137.25", "1,234.5"):
-        value = 137.25 if answer == "$137.25" else 1234.5 if answer == "1,234.5" else 16.5
+        value = (
+            137.25 if answer == "$137.25" else 1234.5 if answer == "1,234.5" else 16.5
+        )
         assert grade(answer, True, {**expected, "value": value}).passed
     for answer in (
         "about 16.5",
@@ -43,7 +45,9 @@ def test_contains_all_supports_alternatives_boundaries_and_forbidden_patterns():
     assert grade("Returns are allowed within 30   days.", True, expected).passed
     assert grade("Returns allowed within thirty days.", True, expected).passed
     assert not grade("Returns are allowed within 130 days.", True, expected).passed
-    assert not grade("Returns are allowed within 30 days, not 130 days.", True, expected).passed
+    assert not grade(
+        "Returns are allowed within 30 days, not 130 days.", True, expected
+    ).passed
 
 
 def test_each_task_has_answer_format_and_two_positive_negative_examples():
@@ -143,4 +147,3 @@ def test_suite_report_version_is_m7_v2():
         model="test",
     )
     assert summary["suite_version"] == "m7-v2"
-

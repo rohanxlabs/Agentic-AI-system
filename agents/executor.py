@@ -187,4 +187,6 @@ def _format_tool_output(
         content = f"{error_type.value}: {detail}"
     if not mitigations:
         return content
-    return f'<tool_output name="{name}" untrusted="true">{escape(content)}</tool_output>'
+    return (
+        f'<tool_output name="{name}" untrusted="true">{escape(content)}</tool_output>'
+    )

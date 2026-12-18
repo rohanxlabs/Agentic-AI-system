@@ -31,7 +31,10 @@ def grade(
     if answer is None:
         return GradeResult(False, "answer is missing")
     value = contract.value
-    if any(re.search(pattern, answer, flags=re.IGNORECASE) for pattern in contract.forbidden):
+    if any(
+        re.search(pattern, answer, flags=re.IGNORECASE)
+        for pattern in contract.forbidden
+    ):
         return GradeResult(False, "answer contains a forbidden pattern")
     if contract.grader is GraderKind.EXACT:
         passed = answer.strip().casefold() == value.strip().casefold()
@@ -79,7 +82,9 @@ def grade(
 
 def _contains_bounded(answer: str, phrase: str) -> bool:
     normalized_phrase = re.sub(r"\s+", " ", phrase.casefold()).strip()
-    pattern = r"(?<!\w)" + r"\s+".join(map(re.escape, normalized_phrase.split())) + r"(?!\w)"
+    pattern = (
+        r"(?<!\w)" + r"\s+".join(map(re.escape, normalized_phrase.split())) + r"(?!\w)"
+    )
     return re.search(pattern, answer) is not None
 
 

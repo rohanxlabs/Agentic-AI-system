@@ -53,10 +53,14 @@ def validate() -> list:
             raise ValueError(f"task {task.id} is missing from REVIEW.md")
         for answer in task.grader_examples.positive:
             if not grade(answer, task.expected.answerable, task.expected).passed:
-                raise ValueError(f"{task.id} grader rejected a positive example: {answer}")
+                raise ValueError(
+                    f"{task.id} grader rejected a positive example: {answer}"
+                )
         for answer in task.grader_examples.negative:
             if grade(answer, True, task.expected).passed:
-                raise ValueError(f"{task.id} grader accepted a near-miss negative: {answer}")
+                raise ValueError(
+                    f"{task.id} grader accepted a near-miss negative: {answer}"
+                )
     for name, (value, positive, negative) in GRADER_CASES.items():
         expected = {"answerable": True, "grader": name, "value": value}
         if name == "number_close":

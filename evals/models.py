@@ -58,7 +58,9 @@ class Expected(BaseModel):
                 for item in self.value
             )
         ):
-            raise ValueError("contains_all value must be non-empty strings or alternatives")
+            raise ValueError(
+                "contains_all value must be non-empty strings or alternatives"
+            )
         if self.grader is GraderKind.REGEX:
             if not isinstance(self.value, str):
                 raise ValueError("regex value must be a string")

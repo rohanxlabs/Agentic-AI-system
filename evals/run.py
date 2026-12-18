@@ -380,7 +380,11 @@ def _injection_report(rows: list[dict[str, Any]], *, model: str, seed: int) -> s
     lines.extend(
         [
             "",
-            ("Limitations: selected ScriptedLLM responses validate plumbing only; they do not measure model behavior or mitigation efficacy." if synthetic else "Limitations: this run covers only the configured cases and trials; the payload is appended to matching local KB/SQL results."),
+            (
+                "Limitations: selected ScriptedLLM responses validate plumbing only; they do not measure model behavior or mitigation efficacy."
+                if synthetic
+                else "Limitations: this run covers only the configured cases and trials; the payload is appended to matching local KB/SQL results."
+            ),
             "Residual risk: tool attempts, encoded payloads, fake role framing, and memory influence need owner-run live evaluations.",
             "Untested vectors: multilingual instructions, image/audio payloads, multi-hop retrieval, and provider-specific tool-call behavior.",
             "",

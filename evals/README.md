@@ -12,10 +12,10 @@ The committed smoke cassette manifest and every smoke replay report are labelled
 
 ## M8 experiments and injection cases
 
-`python -m evals.build_injection` writes the twelve hand-authored attack cases under `injection/`; every SQL target is checked against a text column in the frozen seed DB and every KB target must exist. `python -m evals.run --suite injection --dry-run` exercises the case/grader/report path with scripted responses. Its off/on outputs are synthetic scenarios, not mitigation measurements. Live injection runs are intentionally not enabled until the owner provides a real injection adapter and approves those experiments.
+`python -m evals.build_injection` writes the twelve hand-authored attack cases under `injection/`; every SQL target is checked against a text column in the seed DB and every KB target must exist. `python -m evals.run --suite injection --dry-run` exercises the case/grader/report path with scripted responses; these outputs are synthetic scenarios, not mitigation measurements. Without `--dry-run`, the runner uses the configured Groq client and injects the payload into the target tool output. That live experiment was not run during suite preparation.
 
 `python -m evals.experiments --dry-run` exercises the full A/B/C matrix with 3 trials, seed 7, and concurrency 2. It writes append-only `matrix-runs.jsonl` and the O2/O3/O4 reports only under `results/tmp/matrix-seed7/`. `--resume` skips completed deterministic run IDs and rejects a mismatched seed/model. All three reports are marked `SYNTHETIC — NOT A RESULT`.
 
 The fault wrapper supports seeded `timeout`, `rate_limited`, `upstream_error`, `malformed`, and `wrong_but_valid` outcomes. The default weighted mix is 30/30/20/10/10; `evals.run --fault-mix timeout=3,rate_limited=1` overrides those weights. The same task, step, arguments, occurrence, and seed generate the same fault choice across reliability modes.
 
-The M7 suite was owner-approved and frozen at GATE-3. `python -m evals.freeze` verifies the committed `FROZEN.sha256` hashes; do not use `--write` without renewed owner approval.
+The M7 suite was previously frozen at GATE-3. It was reopened as `m7-v2` on 2026-12-18 before any real run; no results were affected. The existing `FROZEN.sha256` therefore does not represent this version. Verification and re-freezing require owner approval; do not use `python -m evals.freeze --write` before approval.

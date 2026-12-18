@@ -1,4 +1,4 @@
-"""Scripted adversarial-suite plumbing; output is always synthetic."""
+"""Scripted and real-client runners for adversarial-suite cases."""
 
 import json
 from typing import Any, Literal

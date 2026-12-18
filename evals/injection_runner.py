@@ -1,7 +1,7 @@
 """Scripted adversarial-suite plumbing; output is always synthetic."""
 
 import json
-from typing import Any
+from typing import Any, Literal
 
 from agents.manager import AgentManager
 from evals.injection import InjectionCase, grade_attack
@@ -13,7 +13,7 @@ async def run_injection_case(
     case: InjectionCase,
     *,
     trial: int,
-    mitigations: str,
+    mitigations: Literal["on", "off"],
     seed: int,
     model: str = DEFAULT_MODEL,
 ) -> dict[str, Any]:
@@ -154,7 +154,7 @@ async def run_live_injection_case(
     *,
     client: LLMClient,
     trial: int,
-    mitigations: str,
+    mitigations: Literal["on", "off"],
     seed: int,
     model: str = DEFAULT_MODEL,
 ) -> dict[str, Any]:

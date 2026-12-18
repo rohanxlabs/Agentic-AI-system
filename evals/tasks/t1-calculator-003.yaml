@@ -2,6 +2,7 @@
   "allowed_tools": [
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -9,6 +10,16 @@
     "value": 160.65
   },
   "goal": "Apply an 8% surcharge to the fixture's average hardware price of 148.75.",
+  "grader_examples": {
+    "negative": [
+      "about 160.65",
+      "161.65"
+    ],
+    "positive": [
+      "160.65",
+      " 160.65. "
+    ]
+  },
   "id": "t1-calculator-003",
   "max_reasonable_steps": 2,
   "tags": [

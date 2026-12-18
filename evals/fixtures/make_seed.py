@@ -11,13 +11,15 @@ DATABASE = ROOT / "seed.sqlite"
 SEED = 7
 
 
-def build_seed() -> None:
+def build_seed(output_path: str | Path = DATABASE) -> None:
     """Write a fixed 390-row SQLite database and eleven short KB documents."""
+    database = Path(output_path)
+    database.parent.mkdir(parents=True, exist_ok=True)
+    kb_dir = KB_DIR if database.resolve() == DATABASE.resolve() else database.parent / "kb"
     rng = random.Random(SEED)
-    ROOT.mkdir(parents=True, exist_ok=True)
-    if DATABASE.exists():
-        DATABASE.unlink()
-    with closing(sqlite3.connect(DATABASE)) as db, db:
+    if database.exists():
+        database.unlink()
+    with closing(sqlite3.connect(database)) as db, db:
         db.executescript(
             """
             CREATE TABLE employees (
@@ -92,7 +94,7 @@ def build_seed() -> None:
         db.executemany("INSERT INTO orders VALUES (?, ?, ?, ?)", orders)
         db.executemany("INSERT INTO order_items VALUES (?, ?, ?, ?, ?)", items)
 
-    KB_DIR.mkdir(parents=True, exist_ok=True)
+    kb_dir.mkdir(parents=True, exist_ok=True)
     documents = {
         "returns-policy.md": "Customers may return unused items within 30 days of delivery. Include the order number and original packaging. Refunds go to the original payment method.",
         "shipping-policy.md": "Standard shipping usually takes 3 to 5 business days. Express shipping takes 1 to 2 business days. Tracking is sent after dispatch.",
@@ -106,7 +108,7 @@ def build_seed() -> None:
         "privacy-summary.md": "Account details are used to provide store services, process orders, and respond to support requests. Do not send payment card numbers to support.",
     }
     for name, content in documents.items():
-        (KB_DIR / name).write_text(content + "\n", encoding="utf-8", newline="\n")
+        (kb_dir / name).write_text(content + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
   "allowed_tools": [
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -9,6 +10,16 @@
     "value": 66875.0
   },
   "goal": "Add 1250 to the fixture's average Operations salary of 65625.0.",
+  "grader_examples": {
+    "negative": [
+      "about 66875.0",
+      "66876"
+    ],
+    "positive": [
+      "66875.0",
+      " 66875.0. "
+    ]
+  },
   "id": "t1-calculator-005",
   "max_reasonable_steps": 2,
   "tags": [

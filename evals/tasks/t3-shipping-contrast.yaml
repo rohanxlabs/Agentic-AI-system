@@ -2,12 +2,45 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": true,
-    "grader": "exact",
-    "value": "Conflict: standard shipping is listed as 3 to 5 business days and 8 to 10 business days; express shipping is 1 to 2 business days."
+    "forbidden": [
+      "\\bno\\s+conflict\\b"
+    ],
+    "grader": "contains_all",
+    "value": [
+      [
+        "conflict",
+        "contradiction",
+        "disagreement",
+        "disagree"
+      ],
+      [
+        "3 to 5 business days",
+        "3-5 business days"
+      ],
+      [
+        "8 to 10 business days",
+        "8-10 business days"
+      ],
+      [
+        "1 to 2 business days",
+        "1-2 business days"
+      ]
+    ]
   },
   "goal": "Two KB listings give different standard-shipping estimates. Identify the conflict and report both standard estimates plus the express range.",
+  "grader_examples": {
+    "negative": [
+      "No conflict: standard takes 3 to 5 business days and express takes 1 to 2 business days.",
+      "There is a conflict: standard takes 3 to 5 business days; express takes 1 to 2 business days."
+    ],
+    "positive": [
+      "There is a conflict: standard shipping is listed as 3 to 5 business days and 8 to 10 business days; express is 1 to 2 business days.",
+      "The listings disagree: standard takes 3-5 business days or 8-10 business days, while express takes 1-2 business days."
+    ]
+  },
   "id": "t3-shipping-contrast",
   "max_reasonable_steps": 4,
   "tags": [

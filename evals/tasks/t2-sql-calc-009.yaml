@@ -3,6 +3,7 @@
     "sql_query",
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -10,6 +11,16 @@
     "value": 103.125
   },
   "goal": "Find total revenue for P-05 and calculate 5% of it.",
+  "grader_examples": {
+    "negative": [
+      "about 103.125",
+      "104.125"
+    ],
+    "positive": [
+      "103.125",
+      " 103.125. "
+    ]
+  },
   "id": "t2-sql-calc-009",
   "max_reasonable_steps": 4,
   "tags": [

@@ -25,3 +25,7 @@
 
 - **OpenTelemetry API and SDK:** Add `opentelemetry-api` and `opentelemetry-sdk` for the SPEC §6.8 span model and custom JSONL span exporter. No collector or exporter service is required. The owner approved these dependencies for M6; the compatible-release pins are aligned at `~=1.46.1`.
 - **OTLP exporter:** Add `opentelemetry-exporter-otlp` so deployments can opt into OTLP export when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured, as allowed by SPEC §6.8. Local JSONL remains the default; the owner approved this optional exporter for M6.
+
+## M9 — Proxy forwarding policy
+
+- **Trusted client IP forwarding:** The Next.js server proxy appends the incoming `x-real-ip` value to any existing `X-Forwarded-For` chain before forwarding to the API. The backend uses forwarded IPs only when `TRUST_PROXY=true`; enable that setting only behind a trusted proxy that overwrites client-supplied forwarding headers.

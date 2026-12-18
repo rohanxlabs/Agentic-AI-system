@@ -157,18 +157,19 @@ def test_seed_database_is_read_only():
             connection.execute("INSERT INTO employees DEFAULT VALUES")
 
 
-def test_seed_fixture_generator_is_deterministic_and_bounded():
-    from evals.fixtures.make_seed import DATABASE, build_seed
+def test_seed_fixture_generator_is_deterministic_and_bounded(tmp_path):
+    from evals.fixtures.make_seed import build_seed
 
-    build_seed()
-    first_hash = hashlib.sha256(DATABASE.read_bytes()).hexdigest()
-    build_seed()
-    second_hash = hashlib.sha256(DATABASE.read_bytes()).hexdigest()
-    with closing(sqlite3.connect(DATABASE)) as db:
+    database = tmp_path / "seed.sqlite"
+    build_seed(output_path=database)
+    first_hash = hashlib.sha256(database.read_bytes()).hexdigest()
+    build_seed(output_path=database)
+    second_hash = hashlib.sha256(database.read_bytes()).hexdigest()
+    with closing(sqlite3.connect(database)) as db:
         row_count = sum(
             db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
             for table in ("employees", "products", "orders", "order_items")
         )
     assert first_hash == second_hash
     assert 200 <= row_count <= 500
-    assert DATABASE.stat().st_size < 1_000_000
+    assert database.stat().st_size < 1_000_000

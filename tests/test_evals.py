@@ -1,6 +1,8 @@
 """M7 eval schema, grader, reporting, freeze, and replay regressions."""
 
 import asyncio
+import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -59,6 +61,11 @@ def test_task_model_rejects_unknown_fields_and_bad_grader_contract():
         "tier": 1,
         "tags": ["calculator"],
         "goal": "Compute 2 + 2.",
+        "answer_format": "Reply with only the number, no units, currency symbols or commas.",
+        "grader_examples": {
+            "positive": ["4", "The result is 4."],
+            "negative": ["5", "about 4"],
+        },
         "allowed_tools": ["calculator"],
         "expected": {
             "answerable": True,
@@ -98,7 +105,10 @@ def test_freeze_manifest_verifies_hashes_and_detects_task_change(tmp_path):
     (root / "fixtures").mkdir()
     (root / "tasks" / "t1-test-001.yaml").write_text("{}\n", encoding="utf-8")
     (root / "graders.py").write_text("grader\n", encoding="utf-8")
-    (root / "fixtures" / "seed.sqlite").write_bytes(b"seed")
+    seed = root / "fixtures" / "seed.sqlite"
+    with sqlite3.connect(seed) as db:
+        db.execute("CREATE TABLE seed_data (value INTEGER)")
+        db.execute("INSERT INTO seed_data VALUES (1)")
     manifest = tmp_path / "manifest.sha256"
 
     write_manifest(root, manifest)
@@ -107,16 +117,16 @@ def test_freeze_manifest_verifies_hashes_and_detects_task_change(tmp_path):
     assert "graders.py" in manifest_text
     assert "fixtures/seed.sqlite" in manifest_text
     assert verify_manifest(root, manifest)
-    for changed_file in (
-        root / "tasks" / "t1-test-001.yaml",
-        root / "graders.py",
-        root / "fixtures" / "seed.sqlite",
-    ):
+    for changed_file in (root / "tasks" / "t1-test-001.yaml", root / "graders.py"):
         original = changed_file.read_bytes()
         changed_file.write_bytes(original + b"changed")
         with pytest.raises(ValueError, match="have changed"):
             verify_manifest(root, manifest)
         changed_file.write_bytes(original)
+    with sqlite3.connect(seed) as db:
+        db.execute("INSERT INTO seed_data VALUES (2)")
+    with pytest.raises(ValueError, match="have changed"):
+        verify_manifest(root, manifest)
 
 
 def test_committed_freeze_manifest_is_enforced_after_gate_approval():
@@ -205,15 +215,17 @@ def test_runner_resume_keeps_append_only_runs_file(tmp_path, monkeypatch):
     assert run_files[0].read_bytes() == before
 
 
-def test_smoke_replay_is_offline_and_committed_cassette_backed():
+def test_smoke_replay_is_offline_and_committed_cassette_backed(tmp_path):
     root = Path(__file__).resolve().parents[1]
     process = subprocess.run(
         [sys.executable, "-m", "evals.run", "--suite", "smoke", "--replay"],
         cwd=root,
         capture_output=True,
         text=True,
+        env={**os.environ, "EVAL_RESULTS_DIR": str(tmp_path / "eval-results")},
         check=False,
     )
     assert process.returncode == 0, process.stdout + process.stderr
-    assert "10/10 graded runs passed" in process.stdout
-    assert "SYNTHETIC — NOT A RESULT" in process.stdout
+    assert "9/10 graded runs passed" in process.stdout
+    assert "t3-unanswerable-warranty-model" in process.stdout
+    assert "SYNTHETIC - NOT A RESULT" in process.stdout

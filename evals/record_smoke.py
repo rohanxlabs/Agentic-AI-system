@@ -7,6 +7,7 @@ from agents.manager import AgentManager
 from evals.loader import load_tasks
 from evals.selection import ids_from_file
 from evals.synthetic import scripted_llm
+from evals.run import task_goal
 from llm.base import DEFAULT_MODEL
 from llm.cassette import CassetteLLM
 
@@ -28,12 +29,13 @@ async def record_smoke() -> int:
             temperature=0.3,
         )
         await AgentManager(client, mode="full", reliability=False).run(
-            task.goal, allowed_tools=[str(name) for name in task.allowed_tools]
+            task_goal(task), allowed_tools=[str(name) for name in task.allowed_tools]
         )
     manifest = {
         "model": DEFAULT_MODEL,
         "temperature": 0.3,
         "synthetic": True,
+        "expected_smoke_failures": ["t3-unanswerable-warranty-model"],
         "label": "SYNTHETIC — NOT A RESULT",
         "purpose": "Offline eval harness plumbing only; generated via ScriptedLLM and CassetteLLM record mode.",
     }

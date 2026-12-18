@@ -1,5 +1,14 @@
 # Changelog
 
+## Pre-experiment fixes — 2026-12-18
+
+- Reopened the synthetic evaluation suite as `m7-v2` before any real run; no results were affected. Added explicit answer formats, stricter whole-answer and evidence graders, 160 per-task grader examples, and a 40-task review table.
+- Re-recorded the synthetic smoke cassettes with paraphrased answers and one declared failure; added deterministic fixture output and canonical freeze hashing. The re-freeze is intentionally pending owner approval.
+- Added real-client injection-runner plumbing with attack payloads in tool output, a mitigation toggle, attempted-tool recording, and immediate typed injected timeouts. No real provider was called.
+- Fixed forwarded client IP handling behind `TRUST_PROXY`, frontend lint warnings and ignored helper tracking, and removed unused frontend dependencies.
+
+Checks: pending final verification; no provider run or result write was performed.
+
 ## M0 — Baseline and hygiene
 
 - Recorded baseline commit `363b945c3f8d3c2a8c1d356b595117bfe717927c`; created the `v1-baseline` tag.

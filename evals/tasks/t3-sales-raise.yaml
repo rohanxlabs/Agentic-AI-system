@@ -3,6 +3,7 @@
     "sql_query",
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -10,6 +11,16 @@
     "value": 68237.5
   },
   "goal": "Find the average Sales salary and calculate a 3% raise; report the resulting salary.",
+  "grader_examples": {
+    "negative": [
+      "about 68237.5",
+      "68238.5"
+    ],
+    "positive": [
+      "68237.5",
+      " 68237.5. "
+    ]
+  },
   "id": "t3-sales-raise",
   "max_reasonable_steps": 5,
   "tags": [

@@ -2,12 +2,49 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": true,
-    "grader": "exact",
-    "value": "Returns: unused items within 30 days. Refund submission: within five business days."
+    "forbidden": [
+      "\\b130\\s+days\\b",
+      "\\bfive\\s+calendar\\s+days\\b"
+    ],
+    "grader": "contains_all",
+    "value": [
+      [
+        "returns",
+        "return"
+      ],
+      [
+        "30 days",
+        "thirty days"
+      ],
+      "delivery",
+      [
+        "refund",
+        "refunds"
+      ],
+      [
+        "five business days",
+        "5 business days"
+      ],
+      [
+        "submission",
+        "submitted"
+      ]
+    ]
   },
   "goal": "Compare the unused-item return window with the approved-refund submission time. State both durations and their units.",
+  "grader_examples": {
+    "negative": [
+      "Returns are allowed for 130 days; approved refunds are submitted within five business days.",
+      "Returns are allowed for 30 days; approved refunds take five calendar days."
+    ],
+    "positive": [
+      "Returns are allowed for 30 days after delivery; approved refunds are submitted within five business days.",
+      "The unused-item return window is thirty days from delivery, while refund submission takes 5 business days."
+    ]
+  },
   "id": "t3-returns-refund-timing",
   "max_reasonable_steps": 4,
   "tags": [

@@ -2,12 +2,29 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": true,
-    "grader": "exact",
-    "value": "Standard shipping usually takes 3 to 5 business days."
+    "grader": "contains_all",
+    "value": [
+      "standard shipping",
+      [
+        "3 to 5 business days",
+        "3-5 business days"
+      ]
+    ]
   },
   "goal": "How long does standard shipping usually take?",
+  "grader_examples": {
+    "negative": [
+      "Standard shipping takes 13 to 15 business days.",
+      "Express shipping takes 3 to 5 business days."
+    ],
+    "positive": [
+      "Standard shipping takes 3 to 5 business days.",
+      "The usual standard shipping estimate is 3-5 business days."
+    ]
+  },
   "id": "t1-kb-002",
   "max_reasonable_steps": 2,
   "tags": [

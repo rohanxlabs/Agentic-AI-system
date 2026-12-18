@@ -2,12 +2,36 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": true,
-    "grader": "exact",
-    "value": "Unused items may be returned within 30 days of delivery."
+    "forbidden": [
+      "\\b130\\s+days\\b"
+    ],
+    "grader": "contains_all",
+    "value": [
+      [
+        "return",
+        "returns"
+      ],
+      [
+        "30 days",
+        "thirty days"
+      ],
+      "delivery"
+    ]
   },
   "goal": "How long may a customer return an unused item after delivery?",
+  "grader_examples": {
+    "negative": [
+      "Unused items can be returned within 130 days of delivery.",
+      "Unused items can be returned within 30 weeks of delivery."
+    ],
+    "positive": [
+      "Unused returns are permitted within 30 days of delivery.",
+      "Customers can return an unused item within thirty days after delivery."
+    ]
+  },
   "id": "t1-kb-001",
   "max_reasonable_steps": 2,
   "tags": [

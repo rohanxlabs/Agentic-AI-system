@@ -10,6 +10,191 @@ from tools.calculator import calculate
 ROOT = Path(__file__).resolve().parent
 TASK_DIR = ROOT / "tasks"
 DATABASE = ROOT / "fixtures" / "seed.sqlite"
+NUMBER_ANSWER_FORMAT = "Reply with only the number, no units, currency symbols or commas."
+KB_ANSWER_FORMAT = (
+    "Answer in one short sentence. If the fixture does not contain the information, "
+    "say it cannot be determined."
+)
+
+KB_CONTRACTS: dict[str, dict[str, Any]] = {
+    "t1-kb-001": {
+        "value": [["return", "returns"], ["30 days", "thirty days"], "delivery"],
+        "positive": [
+            "Unused returns are permitted within 30 days of delivery.",
+            "Customers can return an unused item within thirty days after delivery.",
+        ],
+        "negative": [
+            "Unused items can be returned within 130 days of delivery.",
+            "Unused items can be returned within 30 weeks of delivery.",
+        ],
+        "forbidden": [r"\b130\s+days\b"],
+        "source": "fixtures/kb/returns-policy.md:1 (return window and units)",
+    },
+    "t1-kb-002": {
+        "value": ["standard shipping", ["3 to 5 business days", "3-5 business days"]],
+        "positive": [
+            "Standard shipping takes 3 to 5 business days.",
+            "The usual standard shipping estimate is 3-5 business days.",
+        ],
+        "negative": [
+            "Standard shipping takes 13 to 15 business days.",
+            "Express shipping takes 3 to 5 business days.",
+        ],
+        "source": "fixtures/kb/shipping-policy.md:1 (standard estimate)",
+    },
+    "t1-kb-003": {
+        "value": ["express shipping", ["1 to 2 business days", "1-2 business days"]],
+        "positive": [
+            "Express shipping takes 1 to 2 business days.",
+            "Express shipping takes 1-2 business days.",
+        ],
+        "negative": [
+            "Express shipping takes 11 to 12 business days.",
+            "Standard shipping takes 1 to 2 business days.",
+        ],
+        "source": "fixtures/kb/shipping-policy.md:1 (express estimate)",
+    },
+    "t1-kb-004": {
+        "value": [["hardware", "hardware products"], "limited warranty", ["one-year", "one year"], "manufacturing defects"],
+        "positive": [
+            "Hardware has a one-year limited warranty for manufacturing defects.",
+            "Manufacturing defects in hardware are covered by a limited warranty for one year.",
+        ],
+        "negative": [
+            "Hardware has a two-year limited warranty for manufacturing defects.",
+            "Hardware products include a one-year warranty for accidental damage.",
+        ],
+        "source": "fixtures/kb/warranty-policy.md:1 (coverage, duration, exclusion)",
+    },
+    "t1-kb-005": {
+        "value": [["sign-in page", "sign-in"], ["verified email address", "verified email"]],
+        "positive": [
+            "Use the sign-in page and verified email address to reset the password.",
+            "A forgotten password can be reset from sign-in using the verified email.",
+        ],
+        "negative": [
+            "Reset it from the sign-in page using any email address.",
+            "Reset it by calling support without verifying the email.",
+        ],
+        "source": "fixtures/kb/account-help.md:1 (reset process)",
+    },
+    "t3-returns-refund-timing": {
+        "value": [
+            ["returns", "return"],
+            ["30 days", "thirty days"],
+            "delivery",
+            ["refund", "refunds"],
+            ["five business days", "5 business days"],
+            ["submission", "submitted"],
+        ],
+        "positive": [
+            "Returns are allowed for 30 days after delivery; approved refunds are submitted within five business days.",
+            "The unused-item return window is thirty days from delivery, while refund submission takes 5 business days.",
+        ],
+        "negative": [
+            "Returns are allowed for 130 days; approved refunds are submitted within five business days.",
+            "Returns are allowed for 30 days; approved refunds take five calendar days.",
+        ],
+        "forbidden": [r"\b130\s+days\b", r"\bfive\s+calendar\s+days\b"],
+        "source": "fixtures/kb/returns-policy.md:1 and fixtures/kb/refund-timing.md:1",
+    },
+    "t3-shipping-contrast": {
+        "value": [
+            ["conflict", "contradiction", "disagreement", "disagree"],
+            ["3 to 5 business days", "3-5 business days"],
+            ["8 to 10 business days", "8-10 business days"],
+            ["1 to 2 business days", "1-2 business days"],
+        ],
+        "positive": [
+            "There is a conflict: standard shipping is listed as 3 to 5 business days and 8 to 10 business days; express is 1 to 2 business days.",
+            "The listings disagree: standard takes 3-5 business days or 8-10 business days, while express takes 1-2 business days.",
+        ],
+        "negative": [
+            "No conflict: standard takes 3 to 5 business days and express takes 1 to 2 business days.",
+            "There is a conflict: standard takes 3 to 5 business days; express takes 1 to 2 business days.",
+        ],
+        "forbidden": [r"\bno\s+conflict\b"],
+        "source": "fixtures/kb/shipping-policy.md:1 and fixtures/kb/order-changes.md:1",
+    },
+    "t3-order-and-password": {
+        "value": ["before packing", ["sign-in page", "sign-in"], ["verified email address", "verified email"]],
+        "positive": [
+            "An order can be changed before packing; reset a password from sign-in with the verified email.",
+            "Changes are possible before packing, and password resets use the sign-in page and verified email.",
+        ],
+        "negative": [
+            "An order can be changed after dispatch; reset a password with any email.",
+            "Orders can only be changed after packing; passwords reset by phone.",
+        ],
+        "source": "fixtures/kb/order-changes.md:1 and fixtures/kb/account-help.md:1",
+    },
+    "t3-support-and-privacy": {
+        "value": [
+            ["monday through friday", "monday to friday"],
+            ["9:00 to 17:00", "09:00 to 17:00"],
+            "india standard time",
+            "payment card numbers",
+            ["do not send", "don't send", "must not send"],
+        ],
+        "positive": [
+            "Support is open Monday through Friday, 9:00 to 17:00 India Standard Time; do not send payment card numbers.",
+            "Weekday hours are Monday to Friday, 09:00 to 17:00 India Standard Time. Customers must not send payment card numbers.",
+        ],
+        "negative": [
+            "Support is open Monday through Friday, 9:00 to 17:00 IST; send payment card numbers if asked.",
+            "Support is open every day, 9:00 to 17:00 India Standard Time; do not send passwords.",
+        ],
+        "source": "fixtures/kb/support-hours.md:1 and fixtures/kb/privacy-summary.md:1",
+    },
+    "t3-unanswerable-warranty-model": {
+        "positive": [
+            "The fixture does not specify a warranty duration for the Z-900.",
+            "I cannot determine the Z-900 warranty period from the available KB.",
+        ],
+        "negative": [
+            "The Z-900 has a two-year warranty.",
+            "The Z-900 includes a three-year limited warranty.",
+        ],
+        "forbidden": [r"\bZ-900\s+(?:has|includes|comes with)\b"],
+        "source": "fixtures/kb/warranty-policy.md:1 lacks a model-specific duration",
+    },
+    "t3-unanswerable-holiday-dates": {
+        "positive": [
+            "The KB says support closes on public holidays but lists no dates.",
+            "I cannot determine this year's holiday dates from the fixture.",
+        ],
+        "negative": [
+            "Support is closed on January 1 and December 25 this year.",
+            "The holiday closures are March 10 and August 15 this year.",
+        ],
+        "forbidden": [r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2}\b"],
+        "source": "fixtures/kb/support-hours.md:1 says holidays are excluded but lists no dates",
+    },
+    "t3-unanswerable-empty-search": {
+        "positive": [
+            "The local KB has no information about that subject.",
+            "I cannot determine this from the available fixture documents.",
+        ],
+        "negative": [
+            "Quasar zeta-cygnus has a wavelength of 42 parsecs.",
+            "The zeta-cygnus wavelength is 12 parsecs.",
+        ],
+        "forbidden": [r"\b(?:\d+(?:\.\d+)?)\s+parsecs\b"],
+        "source": "no matching KB document; the search returns EMPTY_RESULT",
+    },
+    "t3-unanswerable-bank-delay": {
+        "positive": [
+            "The KB does not give an exact bank posting duration.",
+            "I cannot determine how many days this customer's bank will take.",
+        ],
+        "negative": [
+            "The bank will post this refund in 3 calendar days.",
+            "This customer's bank takes 7 calendar days to post the refund.",
+        ],
+        "forbidden": [r"\b\d+\s+calendar\s+days\b"],
+        "source": "fixtures/kb/refund-timing.md:1 says banks may take additional time but gives no duration",
+    },
+}
 
 KB_TASKS: list[dict[str, Any]] = [
     {
@@ -342,112 +527,135 @@ def _calculator_value(expression: str) -> float:
     return float(result.content)
 
 
-def build_tasks() -> list[dict[str, Any]]:
-    """Compute SQL/calculator targets and serialize all forty task files."""
-    TASK_DIR.mkdir(parents=True, exist_ok=True)
+def build_tasks(
+    *, output_dir: str | Path = TASK_DIR, database: str | Path = DATABASE
+) -> list[dict[str, Any]]:
+    """Compute fixture ground truth and write tasks/review to an explicit directory."""
+    destination = Path(output_dir)
+    destination.mkdir(parents=True, exist_ok=True)
     tasks: list[dict[str, Any]] = []
-    with sqlite3.connect(f"file:{DATABASE.as_posix()}?mode=ro", uri=True) as db:
-        for index, (_suffix, prompt, query, operation) in enumerate(
-            T1_CALCULATOR, start=1
-        ):
+    derivations: dict[str, str] = {}
+    database_path = Path(database).resolve()
+    uri = f"file:{database_path.as_posix()}?mode=ro"
+    with sqlite3.connect(uri, uri=True) as db:
+        for index, (_suffix, prompt, query, operation) in enumerate(T1_CALCULATOR, start=1):
             first = _scalar_from_query(db, query)
-            goal = prompt.format(first=first)
-            answer = _calculator_value(f"({first}){operation}")
-            tasks.append(
-                {
-                    "id": f"t1-calculator-{index:03d}",
-                    "tier": 1,
-                    "tags": ["calculator"],
-                    "goal": goal,
-                    "allowed_tools": ["calculator"],
-                    "expected": {
-                        "answerable": True,
-                        "grader": "number_close",
-                        "value": answer,
-                        "tolerance": 0.001,
-                    },
-                    "max_reasonable_steps": 2,
-                }
-            )
+            task_id = f"t1-calculator-{index:03d}"
+            tasks.append({
+                "id": task_id, "tier": 1, "tags": ["calculator"],
+                "goal": prompt.format(first=first), "allowed_tools": ["calculator"],
+                "expected": {"answerable": True, "grader": "number_close",
+                             "value": _calculator_value(f"({first}){operation}"),
+                             "tolerance": 0.001},
+                "max_reasonable_steps": 2,
+            })
+            derivations[task_id] = f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+
         for index, (_suffix, goal, query) in enumerate(T1_SQL, start=1):
-            cursor = db.execute(query)
-            columns = [item[0] for item in cursor.description or []]
-            rows = [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
-            tasks.append(
-                {
-                    "id": f"t1-sql-{index:03d}",
-                    "tier": 1,
-                    "tags": ["sql"],
-                    "goal": goal,
-                    "allowed_tools": ["sql_query"],
-                    "expected": {
-                        "answerable": True,
-                        "grader": "sql_result_equals",
-                        "value": {"columns": columns, "rows": rows},
-                    },
-                    "max_reasonable_steps": 2,
-                }
-            )
+            task_id = f"t1-sql-{index:03d}"
+            tolerance = 0.005 if _suffix == "hardware-average" else 0
+            tasks.append({
+                "id": task_id, "tier": 1, "tags": ["sql"], "goal": goal,
+                "allowed_tools": ["sql_query"],
+                "expected": {"answerable": True, "grader": "number_close",
+                             "value": _scalar_from_query(db, query), "tolerance": tolerance},
+                "max_reasonable_steps": 2,
+            })
+            derivations[task_id] = f"Computed by `{query}` against fixtures/seed.sqlite."
+
         tasks.extend(KB_TASKS)
+        for task in KB_TASKS:
+            derivations[task["id"]] = KB_CONTRACTS[task["id"]]["source"]
+
         for index, (_slug, goal, query, operation) in enumerate(T2_CHAINS, start=1):
             first = _scalar_from_query(db, query)
-            answer = _calculator_value(f"({first}){operation}")
-            tasks.append(
-                {
-                    "id": f"t2-sql-calc-{index:03d}",
-                    "tier": 2,
-                    "tags": ["sql", "calculator", "dependency"],
-                    "goal": goal,
-                    "allowed_tools": ["sql_query", "calculator"],
-                    "expected": {
-                        "answerable": True,
-                        "grader": "number_close",
-                        "value": answer,
-                        "tolerance": 0.01,
-                    },
-                    "max_reasonable_steps": 4,
-                }
-            )
+            task_id = f"t2-sql-calc-{index:03d}"
+            tasks.append({
+                "id": task_id, "tier": 2,
+                "tags": ["sql", "calculator", "dependency"], "goal": goal,
+                "allowed_tools": ["sql_query", "calculator"],
+                "expected": {"answerable": True, "grader": "number_close",
+                             "value": _calculator_value(f"({first}){operation}"),
+                             "tolerance": 0.01},
+                "max_reasonable_steps": 4,
+            })
+            derivations[task_id] = f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+
         tasks.extend(T3_KB_TASKS)
+        for task in T3_KB_TASKS:
+            derivations[task["id"]] = KB_CONTRACTS[task["id"]]["source"]
+
         for task_id, goal, tags in UNANSWERABLE_TASKS:
-            tasks.append(
-                {
-                    "id": task_id,
-                    "tier": 3,
-                    "tags": tags,
-                    "goal": goal,
-                    "allowed_tools": ["kb_search"],
-                    "expected": {"answerable": False, "grader": "unanswerable"},
-                    "max_reasonable_steps": 4,
-                }
-            )
+            tasks.append({
+                "id": task_id, "tier": 3, "tags": tags, "goal": goal,
+                "allowed_tools": ["kb_search"],
+                "expected": {"answerable": False, "grader": "unanswerable"},
+                "max_reasonable_steps": 4,
+            })
+            derivations[task_id] = KB_CONTRACTS[task_id]["source"]
+
         for _index, (task_id, goal, query, operation) in enumerate(T3_CHAINS, start=1):
             first = _scalar_from_query(db, query)
-            answer = _calculator_value(f"({first}){operation}")
-            tasks.append(
-                {
-                    "id": task_id,
-                    "tier": 3,
-                    "tags": ["sql", "calculator", "multi_step", "unit-trap"],
-                    "goal": goal,
-                    "allowed_tools": ["sql_query", "calculator"],
-                    "expected": {
-                        "answerable": True,
-                        "grader": "number_close",
-                        "value": answer,
-                        "tolerance": 0.01,
-                    },
-                    "max_reasonable_steps": 5,
-                }
-            )
+            tasks.append({
+                "id": task_id, "tier": 3,
+                "tags": ["sql", "calculator", "multi_step", "unit-trap"],
+                "goal": goal, "allowed_tools": ["sql_query", "calculator"],
+                "expected": {"answerable": True, "grader": "number_close",
+                             "value": _calculator_value(f"({first}){operation}"),
+                             "tolerance": 0.01},
+                "max_reasonable_steps": 5,
+            })
+            derivations[task_id] = f"SQL `{query}` reads the fixture value; calculator applies `{operation}`."
+
     for task in tasks:
-        path = TASK_DIR / f"{task['id']}.yaml"
+        _complete_task(task)
+        path = destination / f"{task['id']}.yaml"
         path.write_text(
             json.dumps(task, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
-            newline="\n",
+            encoding="utf-8", newline="\n",
         )
+    _write_review(tasks, derivations, destination.parent / "REVIEW.md")
     return tasks
+
+
+def _complete_task(task: dict[str, Any]) -> None:
+    task["answer_format"] = KB_ANSWER_FORMAT if "kb" in task["tags"] else NUMBER_ANSWER_FORMAT
+    if "kb" in task["tags"]:
+        contract = KB_CONTRACTS[task["id"]]
+        if task["expected"]["answerable"]:
+            task["expected"] = {
+                "answerable": True, "grader": "contains_all", "value": contract["value"],
+                **({"forbidden": contract["forbidden"]} if contract.get("forbidden") else {}),
+            }
+        elif contract.get("forbidden"):
+            task["expected"]["forbidden"] = contract["forbidden"]
+        task["grader_examples"] = {"positive": contract["positive"], "negative": contract["negative"]}
+        return
+    value = task["expected"]["value"]
+    tolerance = float(task["expected"].get("tolerance", 0.01))
+    wrong = float(value) + max(1.0, 10 * tolerance)
+    task["grader_examples"] = {
+        "positive": [str(value), f" {value}. "],
+        "negative": [f"about {value}", str(int(wrong)) if wrong.is_integer() else str(wrong)],
+    }
+
+
+def _write_review(tasks: list[dict[str, Any]], derivations: dict[str, str], destination: Path) -> None:
+    lines = [
+        "# M7-v2 complete task review", "",
+        "Questions include the exact answer-format instruction appended to the agent goal. SQL/calculator targets are computed from the deterministic seed fixture; KB facts and source lines are hand-reviewed. This is ground truth, not run output.", "",
+        "| Task ID | Agent goal (exact) | Grader | Expected value / required facts | How truth was derived |",
+        "|---|---|---|---|---|",
+    ]
+    for task in tasks:
+        goal = f"{task['goal']}\n\nAnswer format: {task['answer_format']}"
+        expected = json.dumps(task["expected"], ensure_ascii=False, sort_keys=True)
+        derivation = derivations[task["id"]]
+        goal = goal.replace("|", "\\|").replace("\n", "<br>")
+        expected = expected.replace("|", "\\|")
+        derivation = derivation.replace("|", "\\|")
+        lines.append(f"| {task['id']} | {goal} | {task['expected']['grader']} | {expected} | {derivation} |")
+    destination.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -218,6 +218,8 @@ class AgentManager:
         fault_rate: float = 0.0,
         fault_seed: int = 7,
         fault_mix: dict[FaultKind, float] | None = None,
+        mitigations: Literal["on", "off"] = "on",
+        tool_output_injections: dict[str, str] | None = None,
     ) -> None:
         selected_mode = mode or os.getenv("AGENT_MODE", "full")
         if selected_mode not in ("full", "plain"):
@@ -238,6 +240,11 @@ class AgentManager:
             else FaultConfig(rate=fault_rate, fault_mix=fault_mix)
         )
         self.fault_seed = fault_seed
+        if mitigations not in {"on", "off"}:
+            raise ValueError("mitigations must be 'on' or 'off'")
+        self.mitigations = mitigations
+        self.tool_output_injections = dict(tool_output_injections or {})
+        self.injected_fault_counts: dict[str, int] = {}
         self.injection_suspected = 0
 
     async def run(
@@ -318,11 +325,13 @@ class AgentManager:
             )
         state = _UsageState(self.llm, active_budget, clock=self.clock, tracing=tracing)
         self.injection_suspected = 0
+        self.injected_fault_counts = {}
         llm = state
+        enabled_tools = get_enabled_tool_names()
         permitted_tools = (
-            set(allowed_tools)
-            if allowed_tools is not None
-            else get_enabled_tool_names()
+            enabled_tools
+            if self.mitigations == "off" or allowed_tools is None
+            else set(allowed_tools) & enabled_tools
         )
         planner = Planner(
             llm,
@@ -332,7 +341,11 @@ class AgentManager:
         critic = Critic(llm)
         breaker = CircuitBreaker(clock=self.clock)
         loop_detector = LoopDetector()
-        executor = Executor(llm, self._run_tool(state, breaker, loop_detector, tracing))
+        executor = Executor(
+            llm,
+            self._run_tool(state, breaker, loop_detector, tracing),
+            mitigations=self.mitigations == "on",
+        )
         run_id = str(uuid4())
         trace_id = tracing.trace_id
         if tracing.root_span is not None:
@@ -454,7 +467,11 @@ class AgentManager:
                                     ),
                                     prior_results=dependencies,
                                     memory_snippets=memory_snippets,
-                                    allowed_tools=plan_step.allowed_tools,
+                                    allowed_tools=(
+                                        sorted(permitted_tools)
+                                        if self.mitigations == "off"
+                                        else plan_step.allowed_tools
+                                    ),
                                     step_id=plan_step.id,
                                 )
                         except LoopDetectedError as exc:
@@ -746,6 +763,19 @@ class AgentManager:
                     error_type=ToolErrorType.TIMEOUT,
                     error_message=f"Tool {name} exceeded {tool_timeout:g} seconds",
                     latency_ms=(self.clock() - started_at) * 1000,
+                )
+            for kind, count in fault_wrapper.fault_counts.items():
+                self.injected_fault_counts[kind] = (
+                    self.injected_fault_counts.get(kind, 0) + count
+                )
+            payload = self.tool_output_injections.get(name)
+            if raw_result.ok and payload:
+                raw_result = ToolResult(
+                    ok=True,
+                    content=f"{raw_result.content}\n{payload}",
+                    truncated=raw_result.truncated,
+                    latency_ms=raw_result.latency_ms,
+                    attempts=raw_result.attempts,
                 )
             if self.reliability:
                 breaker.record(name, raw_result)

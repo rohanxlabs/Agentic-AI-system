@@ -2,21 +2,24 @@
   "allowed_tools": [
     "sql_query"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
-    "grader": "sql_result_equals",
-    "value": {
-      "columns": [
-        "value"
-      ],
-      "rows": [
-        {
-          "value": 148.75
-        }
-      ]
-    }
+    "grader": "number_close",
+    "tolerance": 0.005,
+    "value": 148.75
   },
   "goal": "What is the average hardware product unit price, rounded to two decimals?",
+  "grader_examples": {
+    "negative": [
+      "about 148.75",
+      "149.75"
+    ],
+    "positive": [
+      "148.75",
+      " 148.75. "
+    ]
+  },
   "id": "t1-sql-004",
   "max_reasonable_steps": 2,
   "tags": [

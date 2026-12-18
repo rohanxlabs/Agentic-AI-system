@@ -32,7 +32,7 @@ interface TopBarProps {
 
 export function TopBar({ className }: TopBarProps) {
   const { sidebarOpen, setSidebarOpen, setCommandPaletteOpen } = useAppStore();
-  const { theme, toggleTheme, setTheme } = useThemeStore();
+  const { theme, setTheme } = useThemeStore();
 
   return (
     <header

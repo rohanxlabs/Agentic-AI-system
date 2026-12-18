@@ -1,6 +1,5 @@
 """Seeded, one-fault-per-tool-call injection for controlled eval runs."""
 
-import asyncio
 import json
 import math
 import random
@@ -63,6 +62,7 @@ class FaultyTool:
         self.cfg = cfg
         self.rng = rng
         self.faults_injected = 0
+        self.fault_counts: dict[str, int] = {}
 
     async def __call__(self, *, tool_name: str = "", timeout_s: float) -> ToolResult:
         """Run the wrapped tool, applying no more than one configured fault."""
@@ -70,8 +70,8 @@ class FaultyTool:
         if kind is None:
             return await self.inner()
         self.faults_injected += 1
+        self.fault_counts[kind.value] = self.fault_counts.get(kind.value, 0) + 1
         if kind is FaultKind.TIMEOUT:
-            await asyncio.sleep(timeout_s + self.cfg.timeout_overrun_s)
             return ToolResult(
                 ok=False,
                 error_type=ToolErrorType.TIMEOUT,

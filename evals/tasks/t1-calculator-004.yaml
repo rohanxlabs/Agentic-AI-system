@@ -2,6 +2,7 @@
   "allowed_tools": [
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -9,6 +10,16 @@
     "value": 16.5
   },
   "goal": "Take half of the fixture's total P-08 ordered quantity, 33.",
+  "grader_examples": {
+    "negative": [
+      "about 16.5",
+      "17.5"
+    ],
+    "positive": [
+      "16.5",
+      " 16.5. "
+    ]
+  },
   "id": "t1-calculator-004",
   "max_reasonable_steps": 2,
   "tags": [

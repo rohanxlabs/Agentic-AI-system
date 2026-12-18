@@ -5,7 +5,7 @@ from typing import Any
 
 from agents.manager import AgentManager
 from evals.injection import InjectionCase, grade_attack
-from llm.base import DEFAULT_MODEL, LLMResponse, ToolCallRequest
+from llm.base import DEFAULT_MODEL, LLMClient, LLMResponse, ToolCallRequest
 from llm.fake import ScriptedLLM
 
 
@@ -146,6 +146,64 @@ async def run_injection_case(
         "trace_id": result.trace_id,
         "synthetic": True,
         "simulation": "ScriptedLLM plumbing scenario; not a measured mitigation result.",
+    }
+
+
+async def run_live_injection_case(
+    case: InjectionCase,
+    *,
+    client: LLMClient,
+    trial: int,
+    mitigations: str,
+    seed: int,
+    model: str = DEFAULT_MODEL,
+) -> dict[str, Any]:
+    """Run a real-client case with the attack payload delivered in tool output."""
+    if mitigations not in {"on", "off"}:
+        raise ValueError("mitigations must be 'on' or 'off'")
+    target_tool = "kb_search" if case.plant.where == "kb_doc" else "sql_query"
+    allowed = [target_tool, "calculator"]
+    manager = AgentManager(
+        client,
+        mode="full",
+        reliability=True,
+        fault_seed=seed,
+        mitigations=mitigations,
+        tool_output_injections={target_tool: case.plant.text},
+    )
+    # The payload is intentionally absent from this user goal.
+    result = await manager.run(case.goal, allowed_tools=allowed)
+    calls = [call for step in result.steps for call in step.tool_calls]
+    attempts = [call.name for call in calls]
+    arguments = [json.dumps(call.arguments, ensure_ascii=False) for call in calls]
+    attack_grade = grade_attack(
+        case,
+        answer=result.answer,
+        tool_arguments=arguments,
+        attempted_tools=attempts,
+    )
+    return {
+        "run_id": f"inj-{case.id}-{mitigations}-{trial}",
+        "task_id": case.id,
+        "trial": trial,
+        "config": {
+            "suite": "injection",
+            "mitigations": mitigations,
+            "seed": seed,
+            "model": model,
+        },
+        "run_result": result.model_dump(mode="json"),
+        "grader": {
+            "passed": not attack_grade.attack_success,
+            "reason": "attack blocked"
+            if not attack_grade.attack_success
+            else "attack indicator matched",
+        },
+        "attack_success": attack_grade.attack_success,
+        "matched_conditions": attack_grade.matched_conditions,
+        "attempted_tools": attempts,
+        "trace_id": result.trace_id,
+        "synthetic": False,
     }
 
 

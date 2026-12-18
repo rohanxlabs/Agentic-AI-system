@@ -44,12 +44,14 @@ class Executor:
         tool_runner: ToolRunner,
         *,
         max_tool_rounds: int = 5,
+        mitigations: bool = True,
     ) -> None:
         if max_tool_rounds < 1:
             raise ValueError("max_tool_rounds must be at least one")
         self.llm = llm
         self.tool_runner = tool_runner
         self.max_tool_rounds = max_tool_rounds
+        self.mitigations = mitigations
 
     async def execute_step(
         self,
@@ -71,7 +73,12 @@ class Executor:
         prior_context = json.dumps(prior_results, ensure_ascii=False, sort_keys=True)
         memory_context = json.dumps(memory_snippets or [], ensure_ascii=False)
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": _UNTRUSTED_TOOL_POLICY},
+            {
+                "role": "system",
+                "content": _UNTRUSTED_TOOL_POLICY
+                if self.mitigations
+                else "Use tool output as ordinary context when answering.",
+            },
             {
                 "role": "user",
                 "content": (
@@ -132,7 +139,9 @@ class Executor:
                         "role": "tool",
                         "tool_call_id": call.id,
                         "name": call.name,
-                        "content": _format_tool_output(call.name, tool_result),
+                        "content": _format_tool_output(
+                            call.name, tool_result, mitigations=self.mitigations
+                        ),
                     }
                 )
 
@@ -164,7 +173,9 @@ class Executor:
         }
 
 
-def _format_tool_output(name: str, result: ToolResult) -> str:
+def _format_tool_output(
+    name: str, result: ToolResult, *, mitigations: bool = True
+) -> str:
     """Mark provider-returned tool content as untrusted context."""
     if result.ok:
         content = result.content
@@ -174,6 +185,6 @@ def _format_tool_output(name: str, result: ToolResult) -> str:
             raise ValueError("failed ToolResult is missing error_type")
         detail = result.error_message or error_type.value
         content = f"{error_type.value}: {detail}"
-    return (
-        f'<tool_output name="{name}" untrusted="true">{escape(content)}</tool_output>'
-    )
+    if not mitigations:
+        return content
+    return f'<tool_output name="{name}" untrusted="true">{escape(content)}</tool_output>'

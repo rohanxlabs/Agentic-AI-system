@@ -3,6 +3,7 @@
     "sql_query",
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -10,6 +11,16 @@
     "value": 6.5
   },
   "goal": "Count Sales employees, then calculate half the count.",
+  "grader_examples": {
+    "negative": [
+      "about 6.5",
+      "7.5"
+    ],
+    "positive": [
+      "6.5",
+      " 6.5. "
+    ]
+  },
   "id": "t2-sql-calc-005",
   "max_reasonable_steps": 4,
   "tags": [

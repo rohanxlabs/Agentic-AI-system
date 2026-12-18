@@ -76,12 +76,14 @@ def scripted_plain_llm(
 def synthetic_answer(task: EvalTask) -> tuple[str, bool]:
     """Return a contract-derived fixture answer, never a model-generated result."""
     expected = task.expected
+    if task.id == "t3-unanswerable-warranty-model":
+        return "The Z-900 has a two-year warranty.", True
     if expected.grader is GraderKind.UNANSWERABLE:
         return "The local fixture does not provide enough information.", False
+    if expected.grader is GraderKind.CONTAINS_ALL:
+        return task.grader_examples.positive[0], True
     if expected.grader is GraderKind.SQL_RESULT_EQUALS:
         return json.dumps(expected.value, sort_keys=True, separators=(",", ":")), True
-    if expected.grader is GraderKind.CONTAINS_ALL:
-        return "; ".join(str(item) for item in expected.value), True
     if expected.grader is GraderKind.NUMBER_CLOSE:
         return str(expected.value), True
     if expected.grader is GraderKind.EXACT:

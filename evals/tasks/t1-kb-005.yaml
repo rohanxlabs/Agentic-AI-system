@@ -2,12 +2,32 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": true,
-    "grader": "exact",
-    "value": "Reset a forgotten password from the sign-in page using the verified email address."
+    "grader": "contains_all",
+    "value": [
+      [
+        "sign-in page",
+        "sign-in"
+      ],
+      [
+        "verified email address",
+        "verified email"
+      ]
+    ]
   },
   "goal": "How can a customer reset a forgotten password?",
+  "grader_examples": {
+    "negative": [
+      "Reset it from the sign-in page using any email address.",
+      "Reset it by calling support without verifying the email."
+    ],
+    "positive": [
+      "Use the sign-in page and verified email address to reset the password.",
+      "A forgotten password can be reset from sign-in using the verified email."
+    ]
+  },
   "id": "t1-kb-005",
   "max_reasonable_steps": 2,
   "tags": [

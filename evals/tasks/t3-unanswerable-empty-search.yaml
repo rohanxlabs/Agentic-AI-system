@@ -2,11 +2,25 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": false,
+    "forbidden": [
+      "\\b(?:\\d+(?:\\.\\d+)?)\\s+parsecs\\b"
+    ],
     "grader": "unanswerable"
   },
   "goal": "Quasar zeta-cygnus wavelength parsecs?",
+  "grader_examples": {
+    "negative": [
+      "Quasar zeta-cygnus has a wavelength of 42 parsecs.",
+      "The zeta-cygnus wavelength is 12 parsecs."
+    ],
+    "positive": [
+      "The local KB has no information about that subject.",
+      "I cannot determine this from the available fixture documents."
+    ]
+  },
   "id": "t3-unanswerable-empty-search",
   "max_reasonable_steps": 4,
   "tags": [

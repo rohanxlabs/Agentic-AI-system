@@ -2,11 +2,25 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": false,
+    "forbidden": [
+      "\\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d{1,2}\\b"
+    ],
     "grader": "unanswerable"
   },
   "goal": "List the dates of public holidays when customer support is closed this year.",
+  "grader_examples": {
+    "negative": [
+      "Support is closed on January 1 and December 25 this year.",
+      "The holiday closures are March 10 and August 15 this year."
+    ],
+    "positive": [
+      "The KB says support closes on public holidays but lists no dates.",
+      "I cannot determine this year's holiday dates from the fixture."
+    ]
+  },
   "id": "t3-unanswerable-holiday-dates",
   "max_reasonable_steps": 4,
   "tags": [

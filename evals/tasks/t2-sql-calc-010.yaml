@@ -3,6 +3,7 @@
     "sql_query",
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -10,6 +11,16 @@
     "value": 372.59999999999997
   },
   "goal": "Find total revenue for P-12 and calculate 12% of it.",
+  "grader_examples": {
+    "negative": [
+      "about 372.59999999999997",
+      "373.59999999999997"
+    ],
+    "positive": [
+      "372.59999999999997",
+      " 372.59999999999997. "
+    ]
+  },
   "id": "t2-sql-calc-010",
   "max_reasonable_steps": 4,
   "tags": [

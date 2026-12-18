@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import sqlite3
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -18,8 +19,20 @@ def collect_hashes(root: str | Path = ROOT) -> dict[str, str]:
         if not path.is_file():
             raise FileNotFoundError(path)
         relative = path.relative_to(base).as_posix()
-        result[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+        payload = (
+            _canonical_sql_dump(path)
+            if relative == "fixtures/seed.sqlite"
+            else path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        )
+        result[relative] = hashlib.sha256(payload).hexdigest()
     return result
+
+
+def _canonical_sql_dump(path: Path) -> bytes:
+    """Hash logical SQLite content, independent of page layout and row order."""
+    with sqlite3.connect(f"file:{path.resolve().as_posix()}?mode=ro", uri=True) as db:
+        dump = sorted(db.iterdump())
+    return ("\n".join(dump) + "\n").encode("utf-8")
 
 
 def write_manifest(

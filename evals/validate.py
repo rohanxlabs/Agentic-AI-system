@@ -49,8 +49,14 @@ def validate() -> list:
         raise ValueError("T3 suite is missing a required trap category")
     review = (Path(__file__).resolve().parent / "REVIEW.md").read_text(encoding="utf-8")
     for task in tasks:
-        if "kb" in task.tags and f"| {task.id} |" not in review:
-            raise ValueError(f"KB task {task.id} is missing from REVIEW.md")
+        if f"| {task.id} |" not in review:
+            raise ValueError(f"task {task.id} is missing from REVIEW.md")
+        for answer in task.grader_examples.positive:
+            if not grade(answer, task.expected.answerable, task.expected).passed:
+                raise ValueError(f"{task.id} grader rejected a positive example: {answer}")
+        for answer in task.grader_examples.negative:
+            if grade(answer, True, task.expected).passed:
+                raise ValueError(f"{task.id} grader accepted a near-miss negative: {answer}")
     for name, (value, positive, negative) in GRADER_CASES.items():
         expected = {"answerable": True, "grader": name, "value": value}
         if name == "number_close":
@@ -73,5 +79,5 @@ if __name__ == "__main__":
     print(
         "Validated 40 tasks: "
         f"T1={counts[1]}, T2={counts[2]}, T3={counts[3]}, unanswerable=4; "
-        "all six grader self-tests passed."
+        "all six grader self-tests and all 160 task grader examples passed."
     )

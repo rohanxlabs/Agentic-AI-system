@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { appendForwardedFor } from "@/lib/forwarded-for.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,11 @@ async function proxy(request: NextRequest, context: RouteContext): Promise<Respo
   const accept = request.headers.get("accept");
   if (contentType) headers.set("content-type", contentType);
   if (accept) headers.set("accept", accept);
+  const forwardedFor = appendForwardedFor(
+    request.headers.get("x-forwarded-for"),
+    request.headers.get("x-real-ip")
+  );
+  if (forwardedFor) headers.set("X-Forwarded-For", forwardedFor);
   const apiKey = process.env.API_AUTH_KEY;
   if (apiKey) headers.set("X-API-Key", apiKey);
 

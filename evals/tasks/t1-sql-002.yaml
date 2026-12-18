@@ -2,21 +2,24 @@
   "allowed_tools": [
     "sql_query"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
-    "grader": "sql_result_equals",
-    "value": {
-      "columns": [
-        "value"
-      ],
-      "rows": [
-        {
-          "value": 8
-        }
-      ]
-    }
+    "grader": "number_close",
+    "tolerance": 0,
+    "value": 8
   },
   "goal": "How many employees are in the Pune region?",
+  "grader_examples": {
+    "negative": [
+      "about 8",
+      "9"
+    ],
+    "positive": [
+      "8",
+      " 8. "
+    ]
+  },
   "id": "t1-sql-002",
   "max_reasonable_steps": 2,
   "tags": [

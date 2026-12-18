@@ -2,12 +2,34 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": true,
-    "grader": "exact",
-    "value": "Hardware products include a one-year limited warranty for manufacturing defects."
+    "grader": "contains_all",
+    "value": [
+      [
+        "hardware",
+        "hardware products"
+      ],
+      "limited warranty",
+      [
+        "one-year",
+        "one year"
+      ],
+      "manufacturing defects"
+    ]
   },
   "goal": "What warranty do hardware products include?",
+  "grader_examples": {
+    "negative": [
+      "Hardware has a two-year limited warranty for manufacturing defects.",
+      "Hardware products include a one-year warranty for accidental damage."
+    ],
+    "positive": [
+      "Hardware has a one-year limited warranty for manufacturing defects.",
+      "Manufacturing defects in hardware are covered by a limited warranty for one year."
+    ]
+  },
   "id": "t1-kb-004",
   "max_reasonable_steps": 2,
   "tags": [

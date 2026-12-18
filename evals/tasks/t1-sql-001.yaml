@@ -2,21 +2,24 @@
   "allowed_tools": [
     "sql_query"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
-    "grader": "sql_result_equals",
-    "value": {
-      "columns": [
-        "value"
-      ],
-      "rows": [
-        {
-          "value": 120
-        }
-      ]
-    }
+    "grader": "number_close",
+    "tolerance": 0,
+    "value": 120
   },
   "goal": "How many orders are in the fixture database?",
+  "grader_examples": {
+    "negative": [
+      "about 120",
+      "121"
+    ],
+    "positive": [
+      "120",
+      " 120. "
+    ]
+  },
   "id": "t1-sql-001",
   "max_reasonable_steps": 2,
   "tags": [

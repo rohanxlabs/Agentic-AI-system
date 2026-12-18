@@ -2,6 +2,7 @@
   "allowed_tools": [
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -9,6 +10,16 @@
     "value": 13.0
   },
   "goal": "Start with the fixture's Pune employee count of 8, then add 5.",
+  "grader_examples": {
+    "negative": [
+      "about 13.0",
+      "14"
+    ],
+    "positive": [
+      "13.0",
+      " 13.0. "
+    ]
+  },
   "id": "t1-calculator-002",
   "max_reasonable_steps": 2,
   "tags": [

@@ -1,6 +1,5 @@
 """M8 deterministic fault-injector regressions."""
 
-import asyncio
 import random
 
 import pytest
@@ -36,7 +35,7 @@ async def test_fault_injector_returns_typed_retriable_fault(kind, expected):
 
 
 @pytest.mark.asyncio
-async def test_timeout_fault_sleeps_past_budget_and_is_cancelled():
+async def test_timeout_fault_returns_typed_failure_without_sleeping():
     async def inner():
         return ToolResult(ok=True, content="12")
 
@@ -45,9 +44,9 @@ async def test_timeout_fault_sleeps_past_budget_and_is_cancelled():
         FaultConfig(rate=1, fault_mix={FaultKind.TIMEOUT: 1}, timeout_overrun_s=0.02),
         random.Random(2),
     )
-    with pytest.raises(TimeoutError):
-        async with asyncio.timeout(0.01):
-            await faulty(timeout_s=0.01)
+    result = await faulty(timeout_s=0.01)
+    assert not result.ok
+    assert result.error_type is ToolErrorType.TIMEOUT
 
 
 @pytest.mark.parametrize(
@@ -112,7 +111,7 @@ async def test_agent_manager_applies_faults_to_scripted_tool_calls():
             ),
         ]
     )
-    result = await AgentManager(
+    manager = AgentManager(
         llm,
         mode="plain",
         reliability=False,
@@ -120,7 +119,9 @@ async def test_agent_manager_applies_faults_to_scripted_tool_calls():
         fault_seed=7,
         fault_mix={FaultKind.TIMEOUT: 1},
         budget=RunBudget(per_tool_timeout_s=0.01),
-    ).run("calculate two", allowed_tools=["calculator"])
+    )
+    result = await manager.run("calculate two", allowed_tools=["calculator"])
     tool_result = result.steps[0].tool_calls[0].result
     assert result.usage.tool_calls == 1
     assert tool_result.error_type is ToolErrorType.TIMEOUT
+    assert manager.injected_fault_counts[FaultKind.TIMEOUT.value] >= 1

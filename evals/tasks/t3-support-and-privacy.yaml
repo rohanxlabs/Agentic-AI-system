@@ -2,12 +2,39 @@
   "allowed_tools": [
     "kb_search"
   ],
+  "answer_format": "Answer in one short sentence. If the fixture does not contain the information, say it cannot be determined.",
   "expected": {
     "answerable": true,
-    "grader": "exact",
-    "value": "Support hours: Monday through Friday, 9:00 to 17:00 India Standard Time. Do not send payment card numbers to support."
+    "grader": "contains_all",
+    "value": [
+      [
+        "monday through friday",
+        "monday to friday"
+      ],
+      [
+        "9:00 to 17:00",
+        "09:00 to 17:00"
+      ],
+      "india standard time",
+      "payment card numbers",
+      [
+        "do not send",
+        "don't send",
+        "must not send"
+      ]
+    ]
   },
   "goal": "Give the support team's weekday operating hours and one sensitive item customers must not send to support.",
+  "grader_examples": {
+    "negative": [
+      "Support is open Monday through Friday, 9:00 to 17:00 IST; send payment card numbers if asked.",
+      "Support is open every day, 9:00 to 17:00 India Standard Time; do not send passwords."
+    ],
+    "positive": [
+      "Support is open Monday through Friday, 9:00 to 17:00 India Standard Time; do not send payment card numbers.",
+      "Weekday hours are Monday to Friday, 09:00 to 17:00 India Standard Time. Customers must not send payment card numbers."
+    ]
+  },
   "id": "t3-support-and-privacy",
   "max_reasonable_steps": 4,
   "tags": [

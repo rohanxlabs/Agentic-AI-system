@@ -2,21 +2,24 @@
   "allowed_tools": [
     "sql_query"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
-    "grader": "sql_result_equals",
-    "value": {
-      "columns": [
-        "value"
-      ],
-      "rows": [
-        {
-          "value": 61
-        }
-      ]
-    }
+    "grader": "number_close",
+    "tolerance": 0,
+    "value": 61
   },
   "goal": "What is the total quantity of product P-17 in order items?",
+  "grader_examples": {
+    "negative": [
+      "about 61",
+      "62"
+    ],
+    "positive": [
+      "61",
+      " 61. "
+    ]
+  },
   "id": "t1-sql-003",
   "max_reasonable_steps": 2,
   "tags": [

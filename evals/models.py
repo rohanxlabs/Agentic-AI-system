@@ -24,9 +24,12 @@ class Expected(BaseModel):
     grader: GraderKind
     value: Any = None
     tolerance: float | None = Field(default=None, ge=0)
+    forbidden: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_grader_contract(self) -> "Expected":
+        for pattern in self.forbidden:
+            re.compile(pattern)
         if self.grader is GraderKind.UNANSWERABLE:
             if self.answerable or self.value is not None or self.tolerance is not None:
                 raise ValueError("unanswerable expects answerable=false and no value")
@@ -45,9 +48,17 @@ class Expected(BaseModel):
         if self.grader is GraderKind.CONTAINS_ALL and (
             not isinstance(self.value, list)
             or not self.value
-            or not all(isinstance(item, str) and item for item in self.value)
+            or not all(
+                (isinstance(item, str) and item)
+                or (
+                    isinstance(item, list)
+                    and item
+                    and all(isinstance(option, str) and option for option in item)
+                )
+                for item in self.value
+            )
         ):
-            raise ValueError("contains_all value must be a non-empty string list")
+            raise ValueError("contains_all value must be non-empty strings or alternatives")
         if self.grader is GraderKind.REGEX:
             if not isinstance(self.value, str):
                 raise ValueError("regex value must be a string")
@@ -61,6 +72,13 @@ class Expected(BaseModel):
         return self
 
 
+class GraderExamples(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    positive: list[str] = Field(min_length=2)
+    negative: list[str] = Field(min_length=2)
+
+
 class EvalTask(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -68,6 +86,8 @@ class EvalTask(BaseModel):
     tier: Literal[1, 2, 3]
     tags: list[str] = Field(min_length=1)
     goal: str = Field(min_length=1)
+    answer_format: str = Field(min_length=1)
+    grader_examples: GraderExamples
     allowed_tools: list[Literal["calculator", "sql_query", "kb_search"]]
     expected: Expected
     max_reasonable_steps: int = Field(ge=1, le=8)

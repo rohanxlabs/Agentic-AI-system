@@ -3,6 +3,7 @@
     "sql_query",
     "calculator"
   ],
+  "answer_format": "Reply with only the number, no units, currency symbols or commas.",
   "expected": {
     "answerable": true,
     "grader": "number_close",
@@ -10,6 +11,16 @@
     "value": 7.199999999999999
   },
   "goal": "Count Chennai orders and calculate 30% of that count.",
+  "grader_examples": {
+    "negative": [
+      "about 7.199999999999999",
+      "8.2"
+    ],
+    "positive": [
+      "7.199999999999999",
+      " 7.199999999999999. "
+    ]
+  },
   "id": "t2-sql-calc-012",
   "max_reasonable_steps": 4,
   "tags": [

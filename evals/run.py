@@ -41,6 +41,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--trials", type=int, default=1)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--model", default=None)
+    parser.add_argument(
+        "--task-ids",
+        nargs="+",
+        default=None,
+        help="Run only these exact task IDs (or injection case IDs).",
+    )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--replay", action="store_true")
     source.add_argument("--record", action="store_true")
@@ -74,6 +80,8 @@ async def _run(args: argparse.Namespace) -> int:
         ids = ids_from_file("core20_ids.txt")
     else:
         ids = [task.id for task in tasks]
+    ids = _resolve_task_ids(ids, args.task_ids)
+    args.task_ids = ids
     by_id = {task.id: task for task in tasks}
     missing = sorted(set(ids) - set(by_id))
     if missing:
@@ -98,6 +106,7 @@ async def _run(args: argparse.Namespace) -> int:
                 "model": model,
                 "concurrency": args.concurrency,
                 "mitigations": args.mitigations,
+                "task_ids": getattr(args, "task_ids", None),
             }
             if row.get("config") != expected_config:
                 raise ValueError("--resume configuration does not match existing JSONL")
@@ -234,6 +243,7 @@ async def _execute_one(
                 "model": model,
                 "concurrency": args.concurrency,
                 "mitigations": args.mitigations,
+                "task_ids": getattr(args, "task_ids", None),
             },
             "run_result": result.model_dump(mode="json"),
             "grader": {"passed": grade_result.passed, "reason": grade_result.reason},
@@ -259,10 +269,12 @@ async def _execute_one(
                 "model": model,
                 "concurrency": args.concurrency,
                 "mitigations": args.mitigations,
+                "task_ids": getattr(args, "task_ids", None),
             },
             "run_result": None,
             "grader": {"passed": False, "reason": f"run failed: {type(exc).__name__}"},
             "failure_type": "LLM_FAILURE" if isinstance(exc, LLMError) else "INTERNAL",
+            "failure_diagnostic": _failure_diagnostic(exc),
             "trace_id": None,
             "injection_suspected": manager.injection_suspected,
             "injected_faults": dict(manager.injected_fault_counts),
@@ -273,6 +285,10 @@ async def _execute_one(
 
 async def _run_injection(args: argparse.Namespace) -> int:
     cases = load_injection_cases()
+    selected_ids = _resolve_task_ids([case.id for case in cases], args.task_ids)
+    args.task_ids = selected_ids
+    cases_by_id = {case.id: case for case in cases}
+    cases = [cases_by_id[case_id] for case_id in selected_ids]
     model = args.model or DEFAULT_MODEL
     synthetic = args.dry_run
     output_dir = _output_dir(args, synthetic=synthetic)
@@ -320,6 +336,8 @@ async def _run_injection(args: argparse.Namespace) -> int:
             )
 
     rows = await asyncio.gather(*(bounded(case, trial) for case, trial in jobs))
+    for row in rows:
+        row["config"]["task_ids"] = selected_ids
     if rows:
         with runs_file.open("a", encoding="utf-8", newline="\n") as stream:
             for row in rows:
@@ -402,6 +420,36 @@ def _stable_seed(seed: int, task_id: str, trial: int) -> int:
 def task_goal(task) -> str:
     """Return exactly the task question plus its declared answer format."""
     return f"{task.goal}\n\nAnswer format: {task.answer_format}"
+
+
+def _failure_diagnostic(error: BaseException) -> dict[str, Any]:
+    """Return provider failure metadata without retaining messages or payloads."""
+    diagnostic: dict[str, Any] = {"exception_type": type(error).__name__}
+    cause = error.__cause__
+    status = getattr(cause, "status_code", None)
+    if not isinstance(status, int):
+        response = getattr(cause, "response", None)
+        status = getattr(response, "status_code", None)
+    if isinstance(status, int):
+        diagnostic["provider_status"] = status
+    body = getattr(cause, "body", None)
+    provider_error = body.get("error") if isinstance(body, dict) else None
+    code = provider_error.get("code") if isinstance(provider_error, dict) else None
+    if isinstance(code, str) and code.isascii() and code.replace("_", "").isalnum():
+        diagnostic["provider_code"] = code[:64]
+    return diagnostic
+
+
+def _resolve_task_ids(available: list[str], requested: list[str] | None) -> list[str]:
+    """Resolve an optional exact-ID selection, preserving its requested order."""
+    if requested is None:
+        return list(available)
+    if len(requested) != len(set(requested)):
+        raise ValueError("task IDs must not contain duplicates")
+    unknown = sorted(set(requested) - set(available))
+    if unknown:
+        raise ValueError(f"unknown task IDs: {', '.join(unknown)}")
+    return list(requested)
 
 
 def _eval_budget() -> RunBudget:

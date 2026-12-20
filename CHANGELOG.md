@@ -9,6 +9,16 @@
 - Left: model compatibility, target-aware injection validation, capped live experiments, and local streamed deployment verification.
 - Risk: the runner does not retain the provider's original error for the staged failures, so their cause is not established.
 
+## Portfolio closeout — M1 model pilot and planning compatibility — 2026-12-21
+
+- Added exact task ID selection to `evals.run`; dry-run checks confirm the selected IDs and configuration are recorded.
+- Ran the three-task live pilot with `openai/gpt-oss-20b` and the one allowed fallback, `openai/gpt-oss-120b`. Both handled calculator and KB tasks, but the SQL-to-calculator task exhausted the 90-second budget; neither pilot passes the closeout gate.
+- Added a concise Planner step-boundary instruction after documenting the observed failure. Bumped the report suite version to `m7-v5`; frozen tasks, graders, and seed database remain unchanged.
+- Original post-prompt-change plan: rerun under m7-v5, select a default only if all three tasks pass. Both candidates failed; model-dependent closeout is stopped at this gate.
+- Risk: the planner prompt changed after model observations. m7-v4 attempts are preserved and cannot be directly compared with m7-v5 runs.
+- Follow-up pilot: GPT-OSS 20B again failed the dependency task by budget exhaustion; GPT-OSS 120B once failed with `LLMBadResponse`, then a targeted rerun completed with a wrong answer (`0.24` vs expected `2.4`). Neither candidate passes. Details and every run path are in `docs/model-compatibility-report.md`.
+- The eval runner now stores sanitized exception class, HTTP status, and provider error code on thrown failures without storing provider messages or request content. No default model or prices were changed; the live matrix and injection experiment remain blocked at this gate.
+
 ## v2.0.0 — Release preparation — 2026-12-20
 
 - Added a Python 3.11 slim API image running as a non-root user, Compose services for the API and frontend, and Docker build exclusions for secrets, runtime data, caches, and synthetic results.

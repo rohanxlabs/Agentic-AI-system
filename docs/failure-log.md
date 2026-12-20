@@ -1,5 +1,10 @@
 # Failure log
 
+## 2026-12-21 — Live pilot showed redundant planner steps
+
+- **Symptom:** The three-task `m7-v4` pilot completed the calculator and KB tasks with `openai/gpt-oss-20b`, but its SQL-to-calculator task ended partial after 90 seconds. The same task ended failed at 90 seconds with `openai/gpt-oss-120b`. Both models generated redundant presentation/review steps or repeated SQL attempts; the 120B run also made three steps for each simple T1 task. **Cause:** the planner prompt allowed up to eight steps but did not explain that step boundaries are for tool dependencies, not search, review, or final formatting. **Fix:** direct the planner to use one step for a single tool or arithmetic operation and create multiple steps only for explicit tool-result dependencies. Bump the report suite version to `m7-v5`; preserve `m7-v4` pilot records and rerun all affected comparisons under the revised prompt. **Regression guard:** `tests/test_core_agents.py::test_planner_prompt_limits_steps_to_real_dependencies`.
+- **Follow-up:** under m7-v5, the 20B dependency task still exhausted its budget. The 120B dependency task first ended in `LLMBadResponse`; a targeted rerun succeeded operationally but returned `0.24` instead of the frozen expected `2.4`. No default model was chosen and no benchmark was run. See `docs/model-compatibility-report.md`.
+
 ## 2026-12-18 — Evaluation contract defects found before any real run
 
 - **Symptom:** answer formatting and grader contracts allowed outputs that did not match whole-answer numeric or evidence requirements; task prompts and review coverage were incomplete. **Cause:** the initial synthetic suite used weaker formats and partial task documentation. **Fix:** make answer formats explicit, strengthen graders, add authored positive/negative examples for every task, and document all 40 tasks. **Regression guard:** `evals.validate` runs all 160 task examples.

@@ -229,4 +229,4 @@ def test_suite_report_version_is_m7_v4():
         git_sha="test",
         model="test",
     )
-    assert summary["suite_version"] == "m7-v4"
+    assert summary["suite_version"] == "m7-v5"

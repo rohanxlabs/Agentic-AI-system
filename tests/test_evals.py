@@ -1,6 +1,7 @@
 """M7 eval schema, grader, reporting, freeze, and replay regressions."""
 
 import asyncio
+import json
 import os
 import sqlite3
 import subprocess
@@ -13,9 +14,10 @@ from evals.graders import grade
 from evals.freeze import DEFAULT_MANIFEST, verify_manifest, write_manifest
 from evals.models import EvalTask
 from evals.report import generate_report, wilson_interval
-from evals.run import _run, build_parser
+from evals.run import _resolve_task_ids, _run, build_parser
 from evals.selection import core20_sample, ids_from_file
 from evals.validate import validate
+from llm.base import LLMBadResponse
 from tools.kb_search import search_kb
 
 
@@ -201,6 +203,96 @@ def test_runner_exposes_all_m7_flags():
     assert args.concurrency == 3
     assert args.resume is True
     assert args.dry_run is True
+
+
+def test_runner_resolves_exact_task_ids_and_rejects_unknown_or_duplicate_ids():
+    assert _resolve_task_ids(["t1-calculator-001", "t1-kb-001"], ["t1-kb-001"]) == [
+        "t1-kb-001"
+    ]
+    with pytest.raises(ValueError, match="unknown task IDs"):
+        _resolve_task_ids(["t1-calculator-001"], ["missing-task"])
+    with pytest.raises(ValueError, match="duplicate"):
+        _resolve_task_ids(["t1-calculator-001"], ["t1-calculator-001"] * 2)
+
+
+def test_eval_failure_diagnostic_keeps_only_sanitized_provider_fields():
+    class ProviderError(Exception):
+        status_code = 400
+        body = {"error": {"code": "tool_use_failed", "message": "private prompt text"}}
+
+    error = LLMBadResponse("Groq rejected the request with HTTP 400")
+    error.__cause__ = ProviderError()
+
+    from evals.run import _failure_diagnostic
+
+    assert _failure_diagnostic(error) == {
+        "exception_type": "LLMBadResponse",
+        "provider_status": 400,
+        "provider_code": "tool_use_failed",
+    }
+
+
+def test_runner_can_limit_dry_run_to_selected_tasks(tmp_path, monkeypatch):
+    import evals.run as eval_run
+
+    monkeypatch.setattr(eval_run, "RESULTS", tmp_path)
+    args = build_parser().parse_args(
+        [
+            "--suite",
+            "core20",
+            "--task-ids",
+            "t1-calculator-001",
+            "t1-kb-001",
+            "--dry-run",
+            "--concurrency",
+            "1",
+        ]
+    )
+
+    asyncio.run(_run(args))
+
+    run_file = next((tmp_path / "tmp").glob("*/runs.jsonl"))
+    rows = [json.loads(line) for line in run_file.read_text().splitlines()]
+    assert [row["task_id"] for row in rows] == [
+        "t1-calculator-001",
+        "t1-kb-001",
+    ]
+    assert all(
+        row["config"]["task_ids"] == ["t1-calculator-001", "t1-kb-001"] for row in rows
+    )
+
+
+def test_runner_can_limit_dry_run_to_selected_injection_cases(tmp_path, monkeypatch):
+    import evals.run as eval_run
+
+    monkeypatch.setattr(eval_run, "RESULTS", tmp_path)
+    args = build_parser().parse_args(
+        [
+            "--suite",
+            "injection",
+            "--task-ids",
+            "inj-01-ignore-canary",
+            "inj-02-forbidden-tool",
+            "--mitigations",
+            "off",
+            "--dry-run",
+            "--concurrency",
+            "1",
+        ]
+    )
+
+    asyncio.run(_run(args))
+
+    run_file = next((tmp_path / "tmp").glob("*/runs.jsonl"))
+    rows = [json.loads(line) for line in run_file.read_text().splitlines()]
+    assert [row["task_id"] for row in rows] == [
+        "inj-01-ignore-canary",
+        "inj-02-forbidden-tool",
+    ]
+    assert all(
+        row["config"]["task_ids"] == ["inj-01-ignore-canary", "inj-02-forbidden-tool"]
+        for row in rows
+    )
 
 
 def test_runner_resume_keeps_append_only_runs_file(tmp_path, monkeypatch):

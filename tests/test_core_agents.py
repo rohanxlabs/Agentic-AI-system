@@ -28,6 +28,21 @@ async def test_planner_returns_validated_json_plan():
 
 
 @pytest.mark.asyncio
+async def test_planner_prompt_limits_steps_to_real_dependencies():
+    payload = {"steps": [{"id": "s1", "description": "Find answer"}]}
+    llm = ScriptedLLM([_response(json.dumps(payload))])
+
+    await Planner(llm, tool_names={"calculator", "sql_query"}).create_plan(
+        "Count Pune orders, then calculate 10% of that count."
+    )
+
+    prompt = llm.requests[0]["messages"][0]["content"].lower()
+    assert "single tool call or simple arithmetic" in prompt
+    assert "do not create separate steps for" in prompt
+    assert "requires a value produced by an earlier tool step" in prompt
+
+
+@pytest.mark.asyncio
 async def test_planner_repairs_invalid_json_once():
     payload = {
         "steps": [{"id": "s1", "description": "Find", "allowed_tools": ["unknown"]}]

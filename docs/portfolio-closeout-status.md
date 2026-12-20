@@ -18,10 +18,14 @@ Two full40 runs are staged locally and were left untouched during closeout work.
 
 ## Remaining closeout work
 
-1. Validate a supported Groq model with a three-task pilot.
-2. Correct live injection targeting, runtime canary handling, and configuration-safe resume.
+1. Resolve the failed three-task compatibility gate; details are in `docs/model-compatibility-report.md`.
+2. After a model passes, correct live injection targeting, runtime canary handling, and configuration-safe resume.
 3. Run the fixed portfolio experiment profile within the 120-run and USD 5 limits.
 4. Verify the local Docker, auth, SSE, and trace-view path with the selected model.
 5. Publish generated reports and update portfolio-facing docs from measured evidence.
 
 No live-provider call, frozen task/grader edit, deployment, or staged-result edit was made for this status reconciliation.
+
+## Model pilot update — 2026-12-21
+
+The pilot used the two currently supported GPT-OSS candidates. Neither passes the fixed three-task gate: the dependency task budget-exceeded or returned a wrong answer. The task, grader, and database remain frozen. A one-time m7-v5 Planner prompt adjustment and synthetic cassette regeneration were recorded; all results are retained. No default model or price was changed. The closeout is stopped at model compatibility pending a targeted failure analysis.

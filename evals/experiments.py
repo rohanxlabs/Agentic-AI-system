@@ -217,7 +217,7 @@ def _comparison_report(
         "",
         "> **SYNTHETIC — NOT A RESULT**",
         "",
-        "Suite version: `m7-v4`  ",
+        "Suite version: `m7-v5`  ",
         f"Git SHA: `{_git_sha()}`  ",
         f"Model: `{model}`  ",
         f"Date (UTC): `{datetime.now(timezone.utc).isoformat()}`  ",

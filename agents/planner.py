@@ -40,6 +40,11 @@ class Planner:
             '"depends_on":[],"allowed_tools":[]}]} . Step IDs must be unique; '
             "dependencies may name only earlier steps; allowed_tools must name "
             f"available tools: {sorted(self.tool_names)}. Use 1 to {self.max_steps} steps.\n\n"
+            "Use a single step for a single tool call or simple arithmetic. Do not "
+            "create separate steps for searching, restating evidence, checking work, "
+            "or formatting the final answer. Split the plan only when a later step "
+            "requires a value produced by an earlier tool step; represent that data "
+            "dependency explicitly. Keep each step focused on the needed tool work.\n\n"
             f"Goal:\n{goal}"
         )
         prompt = original_prompt

@@ -1,0 +1,52 @@
+{
+  "budget_exceeded_rate": 0.0,
+  "ci_method": "Wilson score interval, z=1.96",
+  "config": {
+    "concurrency": 1,
+    "fault_mix": {
+      "malformed": 0.1,
+      "rate_limited": 0.3,
+      "timeout": 0.3,
+      "upstream_error": 0.2,
+      "wrong_but_valid": 0.1
+    },
+    "fault_rate": 0.0,
+    "mitigations": "on",
+    "mode": "full",
+    "model": "openai/gpt-oss-120b",
+    "reliability": "on",
+    "seed": 7,
+    "suite": "core20",
+    "task_ids": [
+      "t1-calculator-001",
+      "t1-kb-001",
+      "t2-sql-calc-001"
+    ]
+  },
+  "critic_parse_error_rate": 0.0,
+  "date_utc": "2026-12-20T19:45:47.824714+00:00",
+  "failure_type_histogram": {
+    "LLM_FAILURE": 1
+  },
+  "git_sha": "bb9fc3b",
+  "injection_suspected": 0,
+  "known_limitations": "One task suite and the configured run conditions limit generalization.",
+  "label": null,
+  "mean_cost_usd": null,
+  "mean_llm_calls": 7.333333333333333,
+  "mean_steps": 0.6666666666666666,
+  "mean_tokens": 3614.3333333333335,
+  "mean_tool_calls": 3.3333333333333335,
+  "model": "openai/gpt-oss-120b",
+  "n": 3,
+  "p50_wall_seconds": 2.6300741,
+  "p95_wall_seconds": 72.26531636,
+  "success_rate": 0.6666666666666666,
+  "success_rate_wilson_95": [
+    0.2076549551264879,
+    0.9385096847238394
+  ],
+  "successes": 2,
+  "suite": "core20",
+  "suite_version": "m7-v5"
+}

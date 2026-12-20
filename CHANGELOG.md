@@ -5,6 +5,7 @@
 - Added a Python 3.11 slim API image running as a non-root user, Compose services for the API and frontend, and Docker build exclusions for secrets, runtime data, caches, and synthetic results.
 - Updated `.env.example` with explicit non-secret placeholders for the provider and API authentication keys.
 - Reworked the README to stay within the 200-line limit, document local and Compose setup, link the maintained architecture/docs, and mark every benchmark as pending an owner-run real experiment. No untracked or synthetic results are presented as evidence.
+- Added `DEPLOY.md` with backend/frontend host setup, required environment variables, proxy boundaries, and local Compose notes.
 - The existing CI workflow already runs the required offline Python checks and cassette replay; no CI change was needed. No tracked legacy root docs or references requiring cleanup were present.
 - GATE-4 verification is pending in this working tree. No files were staged or committed, and no tag was created.
 

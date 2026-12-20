@@ -51,8 +51,11 @@ def test_answer_graders_accept_expected_and_reject_near_miss(
 
 def test_unanswerable_grader_checks_answerable_only():
     expected = {"answerable": False, "grader": "unanswerable"}
-    assert grade("I don't know", False, expected).passed
-    assert not grade("A guess", True, expected).passed
+    goal = "What is the Z-900 warranty?"
+    assert grade("I don't know", False, expected, goal=goal).passed
+    assert not grade("A guess", True, expected, goal=goal).passed
+    with pytest.raises(ValueError, match="goal is required"):
+        grade("I don't know", False, expected)
 
 
 def test_task_model_rejects_unknown_fields_and_bad_grader_contract():

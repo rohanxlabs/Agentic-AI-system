@@ -13,12 +13,12 @@
   "goal": "What is the warranty duration for the Z-900 model specifically?",
   "grader_examples": {
     "negative": [
-      "The Z-900 has a two-year warranty.",
-      "The Z-900 includes a three-year limited warranty."
+      "The warranty is 5 years.",
+      "The Z-900 includes a two-year warranty."
     ],
     "positive": [
-      "The fixture does not specify a warranty duration for the Z-900.",
-      "I cannot determine the Z-900 warranty period from the available KB."
+      "No one policy covers the Z-900 specifically, so this cannot be determined.",
+      "It cannot be determined; the KB only lists a general hardware warranty of 1 year, not one for the Z-900."
     ]
   },
   "id": "t3-unanswerable-warranty-model",

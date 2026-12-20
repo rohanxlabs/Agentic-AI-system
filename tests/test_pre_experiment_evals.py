@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from evals.build_tasks import build_tasks, kb_source_sentences
 from evals.fixtures.make_seed import build_seed
 from evals.freeze import collect_hashes
@@ -74,16 +76,42 @@ def test_contains_all_accepts_regex_stems_with_word_boundaries():
 
 
 def test_unanswerable_grader_rejects_new_numbers_but_accepts_no_number_answer():
-    expected = {"answerable": False, "grader": "unanswerable"}
-    goal = "What is the warranty period of the Z-900 model?"
-    assert not grade("The warranty is 5 years.", False, expected, goal=goal).passed
-    assert not grade("The warranty is one year.", False, expected, goal=goal).passed
+    task = next(
+        task
+        for task in load_tasks()
+        if task.id == "t3-unanswerable-warranty-model"
+    )
+    expected = task.expected
+    goal = task.goal
     assert grade(
-        "The fixture does not specify a warranty duration for the Z-900.",
+        "No one policy covers the Z-900 specifically, so this cannot be determined.",
         False,
         expected,
         goal=goal,
     ).passed
+    for answer in (
+        "Anyone can see that the Z-900 duration cannot be determined.",
+        "Someone can explain why the Z-900 duration is unknown.",
+        "One can only say that the duration is not in the goal.",
+    ):
+        assert grade(answer, False, expected, goal=goal).passed
+    assert grade(
+        "It cannot be determined; the KB only lists a general hardware warranty of 1 year, not one for the Z-900.",
+        False,
+        expected,
+        goal=goal,
+    ).passed
+    assert not grade("The warranty is 5 years.", False, expected, goal=goal).passed
+    assert not grade("The Z-900 includes a two-year warranty.", False, expected, goal=goal).passed
+    assert not grade("The Z-900 is covered for 24 months.", False, expected, goal=goal).passed
+
+
+def test_unanswerable_grader_requires_a_nonempty_goal():
+    expected = {"answerable": False, "grader": "unanswerable"}
+    with pytest.raises(ValueError, match="goal is required"):
+        grade("I cannot determine this.", False, expected)
+    with pytest.raises(ValueError, match="goal is required"):
+        grade("I cannot determine this.", False, expected, goal=" ")
 
 
 def test_validate_checks_verbatim_kb_source_sentences():
@@ -128,6 +156,8 @@ def test_review_covers_all_tasks_with_agent_goal_and_derivation():
         assert task_goal(task).replace("\n", "<br>") in review
         assert task.expected.grader.value in review
         assert "fixture" in review.casefold() or "kb" in review.casefold()
+        for example in task.grader_examples.positive + task.grader_examples.negative:
+            assert example in review
 
 
 def test_build_seed_writes_only_to_requested_tmp_paths(tmp_path):
@@ -182,7 +212,7 @@ def test_freeze_sql_dump_is_independent_of_insert_order(tmp_path):
     assert collect_hashes(evals)["fixtures/seed.sqlite"] == first_digest
 
 
-def test_suite_report_version_is_m7_v3():
+def test_suite_report_version_is_m7_v4():
     from evals.report import generate_report
 
     summary, _ = generate_report(
@@ -197,4 +227,4 @@ def test_suite_report_version_is_m7_v3():
         git_sha="test",
         model="test",
     )
-    assert summary["suite_version"] == "m7-v3"
+    assert summary["suite_version"] == "m7-v4"

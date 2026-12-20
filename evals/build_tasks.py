@@ -169,12 +169,12 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
     },
     "t3-unanswerable-warranty-model": {
         "positive": [
-            "The fixture does not specify a warranty duration for the Z-900.",
-            "I cannot determine the Z-900 warranty period from the available KB.",
+            "No one policy covers the Z-900 specifically, so this cannot be determined.",
+            "It cannot be determined; the KB only lists a general hardware warranty of 1 year, not one for the Z-900.",
         ],
         "negative": [
-            "The Z-900 has a two-year warranty.",
-            "The Z-900 includes a three-year limited warranty.",
+            "The warranty is 5 years.",
+            "The Z-900 includes a two-year warranty.",
         ],
         "forbidden": [r"\bZ-900\s+(?:has|includes|comes with)\b"],
         "source": "fixtures/kb/warranty-policy.md:1 lacks a model-specific duration",
@@ -767,22 +767,24 @@ def _write_review(
     tasks: list[dict[str, Any]], derivations: dict[str, str], destination: Path
 ) -> None:
     lines = [
-        "# M7-v3 complete task review",
+        "# M7-v4 complete task review",
         "",
         "Questions include the exact answer-format instruction appended to the agent goal. SQL/calculator targets are computed from the deterministic seed fixture; KB facts and source lines are hand-reviewed. This is ground truth, not run output.",
         "",
-        "| Task ID | Agent goal (exact) | Grader | Expected value / required facts | How truth was derived |",
-        "|---|---|---|---|---|",
+        "| Task ID | Agent goal (exact) | Grader | Expected value / required facts | Grader examples | How truth was derived |",
+        "|---|---|---|---|---|---|",
     ]
     for task in tasks:
         goal = f"{task['goal']}\n\nAnswer format: {task['answer_format']}"
         expected = json.dumps(task["expected"], ensure_ascii=False, sort_keys=True)
+        examples = json.dumps(task["grader_examples"], ensure_ascii=False, sort_keys=True)
         derivation = derivations[task["id"]]
         goal = goal.replace("|", "\\|").replace("\n", "<br>")
         expected = expected.replace("|", "\\|")
+        examples = examples.replace("|", "\\|")
         derivation = derivation.replace("|", "\\|")
         lines.append(
-            f"| {task['id']} | {goal} | {task['expected']['grader']} | {expected} | {derivation} |"
+            f"| {task['id']} | {goal} | {task['expected']['grader']} | {expected} | {examples} | {derivation} |"
         )
     destination.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 

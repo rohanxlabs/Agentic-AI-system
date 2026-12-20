@@ -29,3 +29,7 @@
 ## M9 — Proxy forwarding policy
 
 - **Trusted client IP forwarding:** The Next.js server proxy overwrites `X-Forwarded-For` with the platform-supplied `x-real-ip`; the backend uses its last entry only when `TRUST_PROXY=true`. Enable that setting only behind a trusted proxy that overwrites client-supplied forwarding headers.
+
+## M7 — Unanswerable grading
+
+- **Allowed numerical references in abstentions:** The unanswerable grader requires the task goal. It rejects new digits and number-word quantities unless the quantity is in the goal or a local KB document. KB quantities match by number and unit, so a cited “5 business days” does not authorize “5 years”; a “one-year” KB fact does authorize “1 year.” Number words without a listed unit do not count, which leaves idioms such as “no one” valid.

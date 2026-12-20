@@ -52,6 +52,16 @@ def validate() -> list:
     for task in tasks:
         if f"| {task.id} |" not in review:
             raise ValueError(f"task {task.id} is missing from REVIEW.md")
+        for example in task.grader_examples.positive + task.grader_examples.negative:
+            if example not in review:
+                raise ValueError(f"grader example for {task.id} is missing from REVIEW.md")
+        if task.expected.grader.value == "unanswerable" and (
+            len(task.grader_examples.positive) != 2
+            or len(task.grader_examples.negative) != 2
+        ):
+            raise ValueError(
+                f"{task.id} must have exactly two positive and two negative examples"
+            )
         for answer in task.grader_examples.positive:
             if not grade(
                 answer, task.expected.answerable, task.expected, goal=task.goal
@@ -89,9 +99,15 @@ def validate() -> list:
         if grade(negative, True, expected).passed:
             raise ValueError(f"{name} grader accepted its near-miss negative self-test")
     unanswerable = {"answerable": False, "grader": "unanswerable"}
-    if not grade("I cannot find that information.", False, unanswerable).passed:
+    unanswerable_goal = "What is the missing fixture detail?"
+    if not grade(
+        "I cannot find that information.",
+        False,
+        unanswerable,
+        goal=unanswerable_goal,
+    ).passed:
         raise ValueError("unanswerable grader rejected its positive self-test")
-    if grade("invented answer", True, unanswerable).passed:
+    if grade("invented answer", True, unanswerable, goal=unanswerable_goal).passed:
         raise ValueError("unanswerable grader accepted its negative self-test")
     return tasks
 

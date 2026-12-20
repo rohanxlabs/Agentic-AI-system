@@ -2,7 +2,7 @@
 
 Tasks use JSON syntax, which is a valid YAML subset, so the pydantic loader needs no YAML runtime dependency. Run `python -m evals.build_tasks` to deterministically rebuild SQL and calculator expected values from `fixtures/seed.sqlite`. The human-authored KB answers and their source references are listed in [REVIEW.md](REVIEW.md) for owner review.
 
-Run `python -m evals.validate` to check the 40-task schema, tier distribution, four unanswerable cases, uniqueness, and all grader positive/near-miss self-tests. The fixed `core20_ids.txt` is a seed-7, stratified sample. `smoke_ids.txt` lists the 3 T1, 4 T2, and 3 T3 smoke cases.
+Run `python -m evals.validate` to check the 40-task schema, tier distribution, four unanswerable cases, uniqueness, grader examples, and verbatim source sentences for all nine answerable KB tasks. Every unanswerable task has two positive and two negative grader examples. The fixed `core20_ids.txt` is a seed-7, stratified sample. `smoke_ids.txt` lists the 3 T1, 4 T2, and 3 T3 smoke cases.
 
 ## Synthetic cassette warning
 
@@ -18,4 +18,4 @@ The committed smoke cassette manifest and every smoke replay report are labelled
 
 The fault wrapper supports seeded `timeout`, `rate_limited`, `upstream_error`, `malformed`, and `wrong_but_valid` outcomes. The default weighted mix is 30/30/20/10/10; `evals.run --fault-mix timeout=3,rate_limited=1` overrides those weights. The same task, step, arguments, occurrence, and seed generate the same fault choice across reliability modes.
 
-The M7 suite was previously frozen at GATE-3 and reopened as `m7-v3` on 2026-12-20 before any real run; no results were affected. The existing `FROZEN.sha256` therefore does not represent this version. Verification and re-freezing require owner approval; do not use `python -m evals.freeze --write` before approval.
+The M7 suite was previously frozen at GATE-3 and reopened as `m7-v4` on 2026-12-20 before any real run; no results were affected. The existing `FROZEN.sha256` therefore does not represent this version. Verification and re-freezing require owner approval; do not use `python -m evals.freeze --write` before approval.

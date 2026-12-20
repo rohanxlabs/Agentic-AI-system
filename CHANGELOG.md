@@ -1,5 +1,11 @@
 # Changelog
 
+## K6 — Unanswerable grader precision — 2026-12-20
+
+- Required a non-empty task goal for unanswerable grading. Number words count only as quantities followed by a supported unit; idioms such as “no one” are allowed. Digits and quantities already present in the goal or KB may be quoted, with KB quantities matched by number and unit.
+- Added two positive and two negative examples for each unanswerable task and included examples in the generated REVIEW table. Bumped the suite version to `m7-v4` per SPEC §9.7.
+- Checks: all checks pass except the stale freeze-manifest test; no provider or result output was used.
+
 ## Pre-freeze fixes — 2026-12-20
 
 - Reopened the eval suite as `m7-v3` before any real run, as required for task and grader changes. KB grading now supports bounded regex stems, validates answer facts against verbatim KB sentences, and uses source-faithful order-change wording. Unanswerable answers that add new numbers fail grading.

@@ -18,7 +18,7 @@ The typed async loop uses the configured LLM client, dispatches bounded read-onl
 
 ## Measured benchmarks
 
-No committed real provider runs are available. Synthetic cassette and dry-run output is excluded.
+The full benchmark and injection experiments have not been completed. A bounded live model pilot was run, but neither candidate passed the dependency-task acceptance check; its reports and limitations are in the [model compatibility report](docs/model-compatibility-report.md). Synthetic cassette and dry-run output is excluded from benchmark evidence.
 
 | Experiment | Pass rate / Wilson 95% CI | p50 / p95 latency | Mean tokens / cost | Injection mitigation lift |
 |---|---|---|---|---|

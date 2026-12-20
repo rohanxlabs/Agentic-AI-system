@@ -18,6 +18,7 @@
 - Risk: the planner prompt changed after model observations. m7-v4 attempts are preserved and cannot be directly compared with m7-v5 runs.
 - Follow-up pilot: GPT-OSS 20B again failed the dependency task by budget exhaustion; GPT-OSS 120B once failed with `LLMBadResponse`, then a targeted rerun completed with a wrong answer (`0.24` vs expected `2.4`). Neither candidate passes. Details and every run path are in `docs/model-compatibility-report.md`.
 - The eval runner now stores sanitized exception class, HTTP status, and provider error code on thrown failures without storing provider messages or request content. No default model or prices were changed; the live matrix and injection experiment remain blocked at this gate.
+- Updated the README to link the failed compatibility pilot and distinguish it from the unrun benchmark and injection experiments.
 
 ## v2.0.0 — Release preparation — 2026-12-20
 

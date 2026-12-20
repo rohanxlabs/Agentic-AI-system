@@ -27,9 +27,7 @@ _NUMBER_VALUES = {
     "thousand": "1000",
 }
 _NUMBER_PATTERN = r"(?:\d+(?:,\d{3})*(?:\.\d+)?|" + "|".join(_NUMBER_VALUES) + r")"
-_UNIT_PATTERN = (
-    r"(?:years?|months?|weeks?|days?|hours?|minutes?|percent|%|dollars?|rupees?|units?|items?)"
-)
+_UNIT_PATTERN = r"(?:years?|months?|weeks?|days?|hours?|minutes?|percent|%|dollars?|rupees?|units?|items?)"
 _QUANTITY_PATTERN = re.compile(
     rf"(?<!\w)(?P<number>{_NUMBER_PATTERN})"
     rf"(?:\s*(?:to|-)\s*(?P<range_end>{_NUMBER_PATTERN}))?"
@@ -63,7 +61,9 @@ def grade(
     if contract.grader is GraderKind.UNANSWERABLE and (
         not isinstance(goal, str) or not goal.strip()
     ):
-        raise ValueError("goal is required and must not be empty for unanswerable grading")
+        raise ValueError(
+            "goal is required and must not be empty for unanswerable grading"
+        )
     if answerable is not contract.answerable:
         return GradeResult(False, "answerable flag does not match expected")
     if answer is None:
@@ -132,9 +132,7 @@ def grade(
     return GradeResult(passed, "matched" if passed else "answer did not match")
 
 
-def _number_tokens(
-    text: str, *, role: Literal["answer", "goal", "kb"]
-) -> set[str]:
+def _number_tokens(text: str, *, role: Literal["answer", "goal", "kb"]) -> set[str]:
     """Extract bare digits and number-plus-unit quantities from text."""
     tokens: set[str] = set()
     numeric_spans: list[tuple[int, int]] = []
@@ -177,15 +175,18 @@ def _canonical_number(raw: str) -> str:
         number = Decimal(raw.replace(",", ""))
     except InvalidOperation as exc:
         raise ValueError(f"invalid number token: {raw}") from exc
-    return str(int(number)) if number == number.to_integral_value() else format(number.normalize(), "f")
+    return (
+        str(int(number))
+        if number == number.to_integral_value()
+        else format(number.normalize(), "f")
+    )
 
 
 @lru_cache(maxsize=1)
 def _kb_number_tokens() -> set[str]:
     """Load numbers available for quotation from the local KB documents."""
     text = "\n".join(
-        path.read_text(encoding="utf-8")
-        for path in sorted(_KB_DIRECTORY.glob("*.md"))
+        path.read_text(encoding="utf-8") for path in sorted(_KB_DIRECTORY.glob("*.md"))
     )
     return _number_tokens(text, role="kb")
 

@@ -54,7 +54,9 @@ def validate() -> list:
             raise ValueError(f"task {task.id} is missing from REVIEW.md")
         for example in task.grader_examples.positive + task.grader_examples.negative:
             if example not in review:
-                raise ValueError(f"grader example for {task.id} is missing from REVIEW.md")
+                raise ValueError(
+                    f"grader example for {task.id} is missing from REVIEW.md"
+                )
         if task.expected.grader.value == "unanswerable" and (
             len(task.grader_examples.positive) != 2
             or len(task.grader_examples.negative) != 2

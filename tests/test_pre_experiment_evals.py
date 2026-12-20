@@ -77,9 +77,7 @@ def test_contains_all_accepts_regex_stems_with_word_boundaries():
 
 def test_unanswerable_grader_rejects_new_numbers_but_accepts_no_number_answer():
     task = next(
-        task
-        for task in load_tasks()
-        if task.id == "t3-unanswerable-warranty-model"
+        task for task in load_tasks() if task.id == "t3-unanswerable-warranty-model"
     )
     expected = task.expected
     goal = task.goal
@@ -102,8 +100,12 @@ def test_unanswerable_grader_rejects_new_numbers_but_accepts_no_number_answer():
         goal=goal,
     ).passed
     assert not grade("The warranty is 5 years.", False, expected, goal=goal).passed
-    assert not grade("The Z-900 includes a two-year warranty.", False, expected, goal=goal).passed
-    assert not grade("The Z-900 is covered for 24 months.", False, expected, goal=goal).passed
+    assert not grade(
+        "The Z-900 includes a two-year warranty.", False, expected, goal=goal
+    ).passed
+    assert not grade(
+        "The Z-900 is covered for 24 months.", False, expected, goal=goal
+    ).passed
 
 
 def test_unanswerable_grader_requires_a_nonempty_goal():

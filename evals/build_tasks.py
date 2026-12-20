@@ -777,7 +777,9 @@ def _write_review(
     for task in tasks:
         goal = f"{task['goal']}\n\nAnswer format: {task['answer_format']}"
         expected = json.dumps(task["expected"], ensure_ascii=False, sort_keys=True)
-        examples = json.dumps(task["grader_examples"], ensure_ascii=False, sort_keys=True)
+        examples = json.dumps(
+            task["grader_examples"], ensure_ascii=False, sort_keys=True
+        )
         derivation = derivations[task["id"]]
         goal = goal.replace("|", "\\|").replace("\n", "<br>")
         expected = expected.replace("|", "\\|")

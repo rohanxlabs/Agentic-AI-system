@@ -200,10 +200,7 @@ async def _execute_one(
     manager = AgentManager(
         client,
         mode=args.mode,
-        budget=_eval_budget(
-            fault_rate=args.fault_rate,
-            exercise_tools=getattr(args, "exercise_tools", False),
-        ),
+        budget=_eval_budget(),
         reliability=args.reliability == "on",
         fault_rate=args.fault_rate,
         fault_seed=fault_seed,
@@ -221,7 +218,9 @@ async def _execute_one(
             event for event in reversed(events) if event.get("type") == "run_end"
         )
         result = RunResult.model_validate(final_event["data"]["result"])
-        grade_result = grade(result.answer, result.answerable, task.expected)
+        grade_result = grade(
+            result.answer, result.answerable, task.expected, goal=task.goal
+        )
         return {
             "task_id": task.id,
             "trial": trial,
@@ -405,10 +404,9 @@ def task_goal(task) -> str:
     return f"{task.goal}\n\nAnswer format: {task.answer_format}"
 
 
-def _eval_budget(*, fault_rate: float, exercise_tools: bool) -> RunBudget:
-    """Use one per-tool timeout in every measured configuration."""
-    del fault_rate, exercise_tools
-    return RunBudget(per_tool_timeout_s=0.05)
+def _eval_budget() -> RunBudget:
+    """Use a five-second per-tool timeout in every measured configuration."""
+    return RunBudget(per_tool_timeout_s=5.0)
 
 
 def _parse_fault_mix(value: str | None) -> dict[FaultKind, float] | None:

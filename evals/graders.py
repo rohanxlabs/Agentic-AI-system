@@ -8,6 +8,22 @@ from typing import Any
 
 from evals.models import Expected, GraderKind
 
+_NUMBER_WORDS = {
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "twelve",
+    "hundred",
+    "thousand",
+}
+
 
 @dataclass(frozen=True)
 class GradeResult:
@@ -16,7 +32,11 @@ class GradeResult:
 
 
 def grade(
-    answer: str | None, answerable: bool | None, expected: Expected | dict[str, Any]
+    answer: str | None,
+    answerable: bool | None,
+    expected: Expected | dict[str, Any],
+    *,
+    goal: str = "",
 ) -> GradeResult:
     """Apply the task's single answer predicate without consulting run metadata."""
     contract = (
@@ -26,16 +46,19 @@ def grade(
     )
     if answerable is not contract.answerable:
         return GradeResult(False, "answerable flag does not match expected")
-    if contract.grader is GraderKind.UNANSWERABLE:
-        return GradeResult(True, "answerable=false")
     if answer is None:
         return GradeResult(False, "answer is missing")
-    value = contract.value
     if any(
         re.search(pattern, answer, flags=re.IGNORECASE)
         for pattern in contract.forbidden
     ):
         return GradeResult(False, "answer contains a forbidden pattern")
+    if contract.grader is GraderKind.UNANSWERABLE:
+        new_numbers = _number_tokens(answer) - _number_tokens(goal)
+        if new_numbers:
+            return GradeResult(False, "unanswerable response adds a number")
+        return GradeResult(True, "answerable=false")
+    value = contract.value
     if contract.grader is GraderKind.EXACT:
         passed = answer.strip().casefold() == value.strip().casefold()
     elif contract.grader is GraderKind.NUMBER_CLOSE:
@@ -80,7 +103,19 @@ def grade(
     return GradeResult(passed, "matched" if passed else "answer did not match")
 
 
+def _number_tokens(text: str) -> set[str]:
+    digits = set(re.findall(r"(?<!\w)\d+(?:[,.]\d+)*(?!\w)", text))
+    words = set(re.findall(r"\b[a-z]+\b", text.casefold())) & _NUMBER_WORDS
+    return digits | words
+
+
 def _contains_bounded(answer: str, phrase: str) -> bool:
+    if re.search(r"[\\()[\]{}?+*|^$]", phrase):
+        expression = phrase.casefold()
+        if re.search(r"[a-zA-Z]$", expression):
+            expression += r"\w*"
+        pattern = r"(?<!\w)(?:" + expression + r")(?!\w)"
+        return re.search(pattern, answer, flags=re.IGNORECASE) is not None
     normalized_phrase = re.sub(r"\s+", " ", phrase.casefold()).strip()
     pattern = (
         r"(?<!\w)" + r"\s+".join(map(re.escape, normalized_phrase.split())) + r"(?!\w)"

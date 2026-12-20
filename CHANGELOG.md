@@ -1,5 +1,13 @@
 # Changelog
 
+## Pre-freeze fixes — 2026-12-20
+
+- Reopened the eval suite as `m7-v3` before any real run, as required for task and grader changes. KB grading now supports bounded regex stems, validates answer facts against verbatim KB sentences, and uses source-faithful order-change wording. Unanswerable answers that add new numbers fail grading.
+- The Next proxy replaces client-supplied forwarding chains with the platform client IP; the API trusts the last proxy-added address. Eval tool-call budgets now use a fixed 5-second timeout in every configuration.
+- No provider was called and the freeze manifest remains unchanged pending owner approval.
+
+Checks: Ruff and mypy passed; the full test suite is green except for the expected stale-freeze manifest test.
+
 ## Pre-experiment fixes — 2026-12-18
 
 - Reopened the synthetic evaluation suite as `m7-v2` before any real run; no results were affected. Added explicit answer formats, stricter whole-answer and evidence graders, 160 per-task grader examples, and a 40-task review table.

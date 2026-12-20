@@ -5,11 +5,32 @@ tests run fast and free.
 """
 
 from unittest.mock import patch, MagicMock, AsyncMock
+from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from agents.models import RunResult, RunStatus, Usage
 from llm.base import LLMError
+
+
+def test_trusted_proxy_uses_last_forwarded_ip_and_ignores_spoofed_prefix(monkeypatch):
+    import api
+
+    monkeypatch.setattr(api, "settings", SimpleNamespace(trust_proxy=True))
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/",
+            "headers": [
+                (b"x-forwarded-for", b"198.51.100.99, 10.0.0.4, 203.0.113.7")
+            ],
+            "client": ("127.0.0.1", 8000),
+            "server": ("testserver", 80),
+        }
+    )
+    assert api._client_address(request) == "203.0.113.7"
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

@@ -1,7 +1,4 @@
-/** Append the client address while preserving the upstream forwarding chain. */
-export function appendForwardedFor(existing, clientIp) {
-  const chain = existing?.trim();
-  const client = clientIp?.trim();
-  const value = [chain, client].filter(Boolean).join(", ");
-  return value || null;
+/** Return only the platform-supplied client IP for the trusted proxy header. */
+export function trustedForwardedFor(clientIp) {
+  return clientIp?.trim() || null;
 }

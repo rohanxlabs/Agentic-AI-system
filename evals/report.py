@@ -68,7 +68,7 @@ def generate_report(
         if any(row.get("synthetic") for row in rows)
         else None,
         "suite": suite,
-        "suite_version": "m7-v2",
+        "suite_version": "m7-v3",
         "git_sha": git_sha,
         "model": model,
         "config": rows[0].get("config", {}),

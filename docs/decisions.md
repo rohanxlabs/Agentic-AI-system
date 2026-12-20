@@ -28,4 +28,4 @@
 
 ## M9 — Proxy forwarding policy
 
-- **Trusted client IP forwarding:** The Next.js server proxy appends the incoming `x-real-ip` value to any existing `X-Forwarded-For` chain before forwarding to the API. The backend uses forwarded IPs only when `TRUST_PROXY=true`; enable that setting only behind a trusted proxy that overwrites client-supplied forwarding headers.
+- **Trusted client IP forwarding:** The Next.js server proxy overwrites `X-Forwarded-For` with the platform-supplied `x-real-ip`; the backend uses its last entry only when `TRUST_PROXY=true`. Enable that setting only behind a trusted proxy that overwrites client-supplied forwarding headers.

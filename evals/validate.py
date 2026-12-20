@@ -3,6 +3,7 @@
 from collections import Counter
 from pathlib import Path
 
+from evals.build_tasks import KB_CONTRACTS, kb_source_sentences
 from evals.graders import grade
 from evals.loader import load_tasks
 from evals.selection import core20_sample, ids_from_file
@@ -52,14 +53,32 @@ def validate() -> list:
         if f"| {task.id} |" not in review:
             raise ValueError(f"task {task.id} is missing from REVIEW.md")
         for answer in task.grader_examples.positive:
-            if not grade(answer, task.expected.answerable, task.expected).passed:
+            if not grade(
+                answer, task.expected.answerable, task.expected, goal=task.goal
+            ).passed:
                 raise ValueError(
                     f"{task.id} grader rejected a positive example: {answer}"
                 )
         for answer in task.grader_examples.negative:
-            if grade(answer, True, task.expected).passed:
+            if grade(answer, True, task.expected, goal=task.goal).passed:
                 raise ValueError(
                     f"{task.id} grader accepted a near-miss negative: {answer}"
+                )
+        if task.expected.grader.value == "contains_all":
+            facts = list(task.expected.value)
+            exempt = KB_CONTRACTS[task.id].get("source_exempt_indices", [])
+            if any(index < 0 or index >= len(facts) for index in exempt):
+                raise ValueError(f"{task.id} has an invalid source-exempt fact index")
+            source_expected = task.expected.model_dump(mode="python")
+            source_expected["value"] = [
+                fact for index, fact in enumerate(facts) if index not in exempt
+            ]
+            if not source_expected["value"]:
+                raise ValueError(f"{task.id} has no source-derived facts to validate")
+            verbatim = kb_source_sentences(task.id)
+            if not grade(verbatim, True, source_expected, goal=task.goal).passed:
+                raise ValueError(
+                    f"{task.id} verbatim KB sentence(s) failed their source facts"
                 )
     for name, (value, positive, negative) in GRADER_CASES.items():
         expected = {"answerable": True, "grader": name, "value": value}
@@ -83,5 +102,7 @@ if __name__ == "__main__":
     print(
         "Validated 40 tasks: "
         f"T1={counts[1]}, T2={counts[2]}, T3={counts[3]}, unanswerable=4; "
-        "all six grader self-tests and all 160 task grader examples passed."
+        "all six grader self-tests and all 160 task grader examples passed; "
+        f"{sum(task.expected.grader.value == 'contains_all' for task in validated)} "
+        "verbatim KB sentence checks passed."
     )

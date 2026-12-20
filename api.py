@@ -40,7 +40,7 @@ logger = logging.getLogger(__name__)
 # ---
 def _client_address(request: Request) -> str:
     if settings.trust_proxy:
-        forwarded = request.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+        forwarded = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
         if forwarded:
             return forwarded
     return get_remote_address(request)

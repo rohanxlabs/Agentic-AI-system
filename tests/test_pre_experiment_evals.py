@@ -1,9 +1,11 @@
 """Owner-approved regression coverage for the pre-experiment suite revision."""
 
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
-from evals.build_tasks import build_tasks
+from evals.build_tasks import build_tasks, kb_source_sentences
 from evals.fixtures.make_seed import build_seed
 from evals.freeze import collect_hashes
 from evals.graders import grade
@@ -48,6 +50,51 @@ def test_contains_all_supports_alternatives_boundaries_and_forbidden_patterns():
     assert not grade(
         "Returns are allowed within 30 days, not 130 days.", True, expected
     ).passed
+
+
+def test_contains_all_accepts_regex_stems_with_word_boundaries():
+    expected = {
+        "answerable": True,
+        "grader": "contains_all",
+        "value": [r"return(?:s|ed|able)?"],
+    }
+    assert grade("Returns are allowed.", True, expected).passed
+    assert grade("A customer returned the item.", True, expected).passed
+    assert grade("This item is returnable.", True, expected).passed
+    assert not grade("130 days of returns", True, {**expected, "value": ["30 days"]}).passed
+    packing = {
+        **expected,
+        "value": [r"before\s+(?:it\s+)?(?:enters\s+)?pack"],
+    }
+    assert grade("An order can be changed before it enters packing.", True, packing).passed
+
+
+def test_unanswerable_grader_rejects_new_numbers_but_accepts_no_number_answer():
+    expected = {"answerable": False, "grader": "unanswerable"}
+    goal = "What is the warranty period of the Z-900 model?"
+    assert not grade("The warranty is 5 years.", False, expected, goal=goal).passed
+    assert not grade("The warranty is one year.", False, expected, goal=goal).passed
+    assert grade(
+        "The fixture does not specify a warranty duration for the Z-900.",
+        False,
+        expected,
+        goal=goal,
+    ).passed
+
+
+def test_validate_checks_verbatim_kb_source_sentences():
+    source_answer = kb_source_sentences("t3-order-and-password")
+    assert "An order can be changed before it enters packing." in source_answer
+    root = Path(__file__).resolve().parents[1]
+    process = subprocess.run(
+        [sys.executable, "-m", "evals.validate"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert "9 verbatim KB sentence checks passed" in process.stdout
 
 
 def test_each_task_has_answer_format_and_two_positive_negative_examples():
@@ -131,7 +178,7 @@ def test_freeze_sql_dump_is_independent_of_insert_order(tmp_path):
     assert collect_hashes(evals)["fixtures/seed.sqlite"] == first_digest
 
 
-def test_suite_report_version_is_m7_v2():
+def test_suite_report_version_is_m7_v3():
     from evals.report import generate_report
 
     summary, _ = generate_report(
@@ -146,4 +193,4 @@ def test_suite_report_version_is_m7_v2():
         git_sha="test",
         model="test",
     )
-    assert summary["suite_version"] == "m7-v2"
+    assert summary["suite_version"] == "m7-v3"

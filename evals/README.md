@@ -18,4 +18,4 @@ The committed smoke cassette manifest and every smoke replay report are labelled
 
 The fault wrapper supports seeded `timeout`, `rate_limited`, `upstream_error`, `malformed`, and `wrong_but_valid` outcomes. The default weighted mix is 30/30/20/10/10; `evals.run --fault-mix timeout=3,rate_limited=1` overrides those weights. The same task, step, arguments, occurrence, and seed generate the same fault choice across reliability modes.
 
-The M7 suite was previously frozen at GATE-3. It was reopened as `m7-v2` on 2026-12-18 before any real run; no results were affected. The existing `FROZEN.sha256` therefore does not represent this version. Verification and re-freezing require owner approval; do not use `python -m evals.freeze --write` before approval.
+The M7 suite was previously frozen at GATE-3 and reopened as `m7-v3` on 2026-12-20 before any real run; no results were affected. The existing `FROZEN.sha256` therefore does not represent this version. Verification and re-freezing require owner approval; do not use `python -m evals.freeze --write` before approval.

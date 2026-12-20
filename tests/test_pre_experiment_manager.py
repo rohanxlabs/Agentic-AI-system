@@ -100,8 +100,17 @@ async def test_timeout_fault_returns_immediately_and_is_counted():
     assert faulty.faults_injected == 1
 
 
-def test_eval_tool_timeout_budget_is_the_same_for_all_configs():
+def test_eval_tool_timeout_budget_is_five_seconds_without_ignored_parameters():
     from evals.run import _eval_budget
 
-    assert _eval_budget(fault_rate=0, exercise_tools=False).per_tool_timeout_s == 0.05
-    assert _eval_budget(fault_rate=0.4, exercise_tools=True).per_tool_timeout_s == 0.05
+    assert _eval_budget().per_tool_timeout_s == 5.0
+
+
+@pytest.mark.asyncio
+async def test_fault_free_eval_run_with_real_calculator_has_no_timeout_result():
+    result = await AgentManager(
+        ScriptedLLM(_tool_caller()), mode="plain", reliability=True
+    ).run("Calculate 1 + 1.", allowed_tools=["calculator"])
+    tool_calls = [call for step in result.steps for call in step.tool_calls]
+    assert len(tool_calls) == 1
+    assert tool_calls[0].result.error_type is not ToolErrorType.TIMEOUT

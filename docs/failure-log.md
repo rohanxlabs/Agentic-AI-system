@@ -10,3 +10,10 @@
 - **Symptom:** frontend lint emitted eight unused-symbol warnings, the shared `lib/` ignore rule hid the shadcn helper, and the proxy dropped client IP forwarding. **Cause:** stale imports and an overly broad ignore pattern. **Fix:** narrow the ignore, add the helper, remove unused dependencies, clean warnings, and append the client IP under the documented trusted-proxy policy. **Regression guard:** frontend lint/build and forwarded-for unit tests.
 
 The suite version was reopened as `m7-v2` on 2026-12-18 before any real run; no experiment results were affected. The owner must approve and run the freeze write step separately.
+
+## 2026-12-20 — Pre-freeze KB and answerability fixes
+
+- **K1 symptom:** KB grader phrases accepted wording not present in the cited source and could not express bounded word stems. **Cause:** `contains_all` treated every expected item as an escaped literal and had no automated source evidence check. **Fix:** support regex alternatives with word boundaries, derive verbatim answer sentences from each task's cited KB docs, and check all source facts apart from the declared conflict interpretation. **Regression guard:** `evals.validate` checks all nine answerable KB tasks; its output reports the verbatim sentence checks.
+- **K2 symptom:** an answer marked unanswerable could invent a duration while still passing. **Cause:** the grader checked only the `answerable` flag. **Fix:** reject digit and configured number-word tokens that are absent from the task goal, while retaining per-task forbidden patterns. **Regression guard:** tests reject “The warranty is 5 years” and accept the no-duration answer for Z-900.
+
+The task and grader changes bump the suite to `m7-v3`; this was done before any real run. Re-freezing remains pending owner approval.

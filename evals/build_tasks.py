@@ -1,6 +1,7 @@
 """Deterministically build machine-grounded tasks from the committed seed DB."""
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ from tools.calculator import calculate
 ROOT = Path(__file__).resolve().parent
 TASK_DIR = ROOT / "tasks"
 DATABASE = ROOT / "fixtures" / "seed.sqlite"
+KB_DIR = ROOT / "fixtures" / "kb"
 NUMBER_ANSWER_FORMAT = (
     "Reply with only the number, no units, currency symbols or commas."
 )
@@ -20,7 +22,11 @@ KB_ANSWER_FORMAT = (
 
 KB_CONTRACTS: dict[str, dict[str, Any]] = {
     "t1-kb-001": {
-        "value": [["return", "returns"], ["30 days", "thirty days"], "delivery"],
+        "value": [
+            r"return(?:s|ed|able)?",
+            ["30 days", "thirty days"],
+            "delivery",
+        ],
         "positive": [
             "Unused returns are permitted within 30 days of delivery.",
             "Customers can return an unused item within thirty days after delivery.",
@@ -109,6 +115,7 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
         "source": "fixtures/kb/returns-policy.md:1 and fixtures/kb/refund-timing.md:1",
     },
     "t3-shipping-contrast": {
+        "source_exempt_indices": [0],
         "value": [
             ["conflict", "contradiction", "disagreement", "disagree"],
             ["3 to 5 business days", "3-5 business days"],
@@ -128,13 +135,13 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
     },
     "t3-order-and-password": {
         "value": [
-            "before packing",
+            r"before\s+(?:it\s+)?(?:enters\s+)?pack",
             ["sign-in page", "sign-in"],
             ["verified email address", "verified email"],
         ],
         "positive": [
-            "An order can be changed before packing; reset a password from sign-in with the verified email.",
-            "Changes are possible before packing, and password resets use the sign-in page and verified email.",
+            "An order can be changed before it enters packing. A forgotten password can be reset from the sign-in page using the verified email address.",
+            "An order can still be changed before it enters packing; use the sign-in page and verified email address to reset a forgotten password.",
         ],
         "negative": [
             "An order can be changed after dispatch; reset a password with any email.",
@@ -211,6 +218,44 @@ KB_CONTRACTS: dict[str, dict[str, Any]] = {
         "source": "fixtures/kb/refund-timing.md:1 says banks may take additional time but gives no duration",
     },
 }
+
+
+def kb_source_sentences(task_id: str, kb_dir: str | Path = KB_DIR) -> str:
+    """Build an answer from verbatim sentences in the task's cited KB documents."""
+    contract = KB_CONTRACTS[task_id]
+    source = contract["source"]
+    documents = re.findall(r"fixtures/kb/[A-Za-z0-9_-]+\.md", source)
+    if not documents:
+        raise ValueError(f"{task_id} has no KB source documents")
+    sentences: list[str] = []
+    facts = contract.get("value", [])
+    exempt = set(contract.get("source_exempt_indices", []))
+    for document in documents:
+        path = Path(kb_dir) / Path(document).name
+        content = path.read_text(encoding="utf-8")
+        for sentence in re.split(r"(?<=[.!?])\s+", content.strip()):
+            sentence = sentence.strip()
+            if sentence and any(
+                _source_fact_matches(sentence, option)
+                for index, fact in enumerate(facts)
+                if index not in exempt
+                for option in (fact if isinstance(fact, list) else [fact])
+            ):
+                sentences.append(sentence)
+    return " ".join(sentences)
+
+
+def _source_fact_matches(sentence: str, fact: str) -> bool:
+    """Match one source fact with regex support and strict token boundaries."""
+    if re.search(r"[\\()[\]{}?+*|^$]", fact):
+        expression = fact
+        if re.search(r"[a-zA-Z]$", expression):
+            expression += r"\w*"
+        pattern = r"(?<!\w)(?:" + expression + r")(?!\w)"
+        return re.search(pattern, sentence, flags=re.IGNORECASE) is not None
+    normalized = re.sub(r"\s+", " ", fact.casefold()).strip()
+    pattern = r"(?<!\w)" + r"\s+".join(map(re.escape, normalized.split())) + r"(?!\w)"
+    return re.search(pattern, sentence.casefold()) is not None
 
 KB_TASKS: list[dict[str, Any]] = [
     {
@@ -721,7 +766,7 @@ def _write_review(
     tasks: list[dict[str, Any]], derivations: dict[str, str], destination: Path
 ) -> None:
     lines = [
-        "# M7-v2 complete task review",
+        "# M7-v3 complete task review",
         "",
         "Questions include the exact answer-format instruction appended to the agent goal. SQL/calculator targets are computed from the deterministic seed fixture; KB facts and source lines are hand-reviewed. This is ground truth, not run output.",
         "",

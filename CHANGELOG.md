@@ -1,12 +1,12 @@
 # Changelog
 
-## v2.0.0 — Pre-release stop-line summary — 2026-12-20
+## v2.0.0 — Release preparation — 2026-12-20
 
-- Replaced the legacy overview with a concise README for the Planner → Executor → Critic loop, local API quickstart, reliability trade-offs, failure modes, and measured-results status. No synthetic or uncommitted result files are represented as benchmarks.
-- Removed the six superseded root guides and retained the maintained architecture, evaluation, decision, and failure-history documents under `docs/`.
-- Added offline GitHub Actions checks for Python 3.11, Ruff, formatting, mypy, the eval freeze, pytest, and cassette smoke replay without provider credentials.
-- Final local verification: Ruff, Ruff format, mypy, freeze verification, pytest (286 passed), and offline cassette replay passed. Replay output remains synthetic and is not benchmark evidence.
-- Release blockers: no committed real benchmark results and no Dockerfile/Compose setup. The owner must decide whether those stop-line gaps are resolved before creating the `v2.0.0` tag.
+- Added a Python 3.11 slim API image running as a non-root user, Compose services for the API and frontend, and Docker build exclusions for secrets, runtime data, caches, and synthetic results.
+- Updated `.env.example` with explicit non-secret placeholders for the provider and API authentication keys.
+- Reworked the README to stay within the 200-line limit, document local and Compose setup, link the maintained architecture/docs, and mark every benchmark as pending an owner-run real experiment. No untracked or synthetic results are presented as evidence.
+- The existing CI workflow already runs the required offline Python checks and cassette replay; no CI change was needed. No tracked legacy root docs or references requiring cleanup were present.
+- GATE-4 verification is pending in this working tree. No files were staged or committed, and no tag was created.
 
 ## K6 — Unanswerable grader precision — 2026-12-20
 

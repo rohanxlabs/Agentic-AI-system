@@ -108,8 +108,13 @@ def test_eval_tool_timeout_budget_is_five_seconds_without_ignored_parameters():
 
 @pytest.mark.asyncio
 async def test_fault_free_eval_run_with_real_calculator_has_no_timeout_result():
+    from evals.run import _eval_budget
+
     result = await AgentManager(
-        ScriptedLLM(_tool_caller()), mode="plain", reliability=True
+        ScriptedLLM(_tool_caller()),
+        mode="plain",
+        reliability=True,
+        budget=_eval_budget(),
     ).run("Calculate 1 + 1.", allowed_tools=["calculator"])
     tool_calls = [call for step in result.steps for call in step.tool_calls]
     assert len(tool_calls) == 1

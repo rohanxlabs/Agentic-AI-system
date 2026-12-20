@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | DRAFT v1 |
+| Status | Historical v2 implementation specification; current portfolio closeout status is recorded in `docs/portfolio-closeout-status.md` |
 | Owner | Rohan (`rohanxlabs`) |
 | Implementer | Codex (coding agent) |
 | Repo | `github.com/rohanxlabs/Agentic-AI-system` |

@@ -6,7 +6,7 @@
 Agentic-AI-system v2: a small Planner → Executor → Critic tool-using agent (FastAPI backend, Next.js frontend) being rebuilt as a *measured, reliable* agent. Deliverable = evidence (evals, fault-injection, injection tests, traces), not features.
 
 ## Workflow
-1. Work on branch `v2-rebuild`. Work **one milestone at a time** (SPEC §8). Do not start the next until the current one's acceptance checks pass.
+1. Work on branch `main`, per the owner's recorded direction in `CHANGELOG.md`. Work **one milestone at a time**; do not start the next until the current one's acceptance checks pass.
 2. Milestones marked **GATE** end with a written report and a **hard stop** — wait for the owner.
 3. Fix defects test-first: a failing regression test, then the fix.
 4. End every milestone with: checks green, focused commits, `CHANGELOG.md` entry, short report (changed / left / risks / unsure).

@@ -1,5 +1,14 @@
 # Changelog
 
+## Portfolio closeout — M0 baseline and status reconciliation — 2026-12-21
+
+- Confirmed working branch `main` at `3e325e8e73f197dfa10aefabb15eeb813b6a19b8`; reconciled `AGENTS.md` with the owner's branch direction recorded below.
+- Marked `SPEC.md` as the historical v2 design and linked the current closeout record rather than rewriting the milestone history.
+- Captured the offline baseline: Ruff check and format passed, mypy passed for the required targets, and pytest passed (286 tests). `scripts/check.sh` could not run directly because Bash is unavailable in this Windows environment; its checks were run individually.
+- Existing staged full40 provider attempts remain untouched. Their results are failures before tool calls and are not benchmark evidence of task quality.
+- Left: model compatibility, target-aware injection validation, capped live experiments, and local streamed deployment verification.
+- Risk: the runner does not retain the provider's original error for the staged failures, so their cause is not established.
+
 ## v2.0.0 — Release preparation — 2026-12-20
 
 - Added a Python 3.11 slim API image running as a non-root user, Compose services for the API and frontend, and Docker build exclusions for secrets, runtime data, caches, and synthetic results.

@@ -61,12 +61,16 @@ def test_contains_all_accepts_regex_stems_with_word_boundaries():
     assert grade("Returns are allowed.", True, expected).passed
     assert grade("A customer returned the item.", True, expected).passed
     assert grade("This item is returnable.", True, expected).passed
-    assert not grade("130 days of returns", True, {**expected, "value": ["30 days"]}).passed
+    assert not grade(
+        "130 days of returns", True, {**expected, "value": ["30 days"]}
+    ).passed
     packing = {
         **expected,
         "value": [r"before\s+(?:it\s+)?(?:enters\s+)?pack"],
     }
-    assert grade("An order can be changed before it enters packing.", True, packing).passed
+    assert grade(
+        "An order can be changed before it enters packing.", True, packing
+    ).passed
 
 
 def test_unanswerable_grader_rejects_new_numbers_but_accepts_no_number_answer():

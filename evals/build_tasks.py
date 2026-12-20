@@ -257,6 +257,7 @@ def _source_fact_matches(sentence: str, fact: str) -> bool:
     pattern = r"(?<!\w)" + r"\s+".join(map(re.escape, normalized.split())) + r"(?!\w)"
     return re.search(pattern, sentence.casefold()) is not None
 
+
 KB_TASKS: list[dict[str, Any]] = [
     {
         "id": "t1-kb-001",

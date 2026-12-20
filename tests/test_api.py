@@ -23,9 +23,7 @@ def test_trusted_proxy_uses_last_forwarded_ip_and_ignores_spoofed_prefix(monkeyp
             "type": "http",
             "method": "GET",
             "path": "/",
-            "headers": [
-                (b"x-forwarded-for", b"198.51.100.99, 10.0.0.4, 203.0.113.7")
-            ],
+            "headers": [(b"x-forwarded-for", b"198.51.100.99, 10.0.0.4, 203.0.113.7")],
             "client": ("127.0.0.1", 8000),
             "server": ("testserver", 80),
         }

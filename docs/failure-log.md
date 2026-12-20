@@ -22,7 +22,7 @@ The task and grader changes bump the suite to `m7-v3`; this was done before any 
 
 - **Symptom:** abstentions containing idioms such as “no one” failed, while KB citations with general warranty facts could be rejected or unrelated units could be confused. **Cause:** number words were counted without quantity context, and the grader did not know which numbers were available in the goal or KB. **Fix:** require a non-empty goal, count number words only with supported units, and allow quotations from the goal or KB using number-and-unit matching. **Regression guard:** exact warranty abstention pass/fail cases, required-goal tests, and two positive/two negative examples for every unanswerable task in `evals.validate`.
 
-The task examples and grader changes bump the suite to `m7-v4` before any real run. Re-freezing remains pending owner approval.
+The task examples and grader changes bumped the suite to `m7-v4` before any real run. The owner-approved freeze reconciliation is recorded below.
 
 ## 2026-12-20 — Owner-approved m7-v4 freeze reconciliation
 

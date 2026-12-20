@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.0.0 — Pre-release stop-line summary — 2026-12-20
+
+- Replaced the legacy overview with a concise README for the Planner → Executor → Critic loop, local API quickstart, reliability trade-offs, failure modes, and measured-results status. No synthetic or uncommitted result files are represented as benchmarks.
+- Removed the six superseded root guides and retained the maintained architecture, evaluation, decision, and failure-history documents under `docs/`.
+- Added offline GitHub Actions checks for Python 3.11, Ruff, formatting, mypy, the eval freeze, pytest, and cassette smoke replay without provider credentials.
+- Final local verification: Ruff, Ruff format, mypy, freeze verification, pytest (286 passed), and offline cassette replay passed. Replay output remains synthetic and is not benchmark evidence.
+- Release blockers: no committed real benchmark results and no Dockerfile/Compose setup. The owner must decide whether those stop-line gaps are resolved before creating the `v2.0.0` tag.
+
 ## K6 — Unanswerable grader precision — 2026-12-20
 
 - Required a non-empty task goal for unanswerable grading. Number words count only as quantities followed by a supported unit; idioms such as “no one” are allowed. Digits and quantities already present in the goal or KB may be quoted, with KB quantities matched by number and unit.
